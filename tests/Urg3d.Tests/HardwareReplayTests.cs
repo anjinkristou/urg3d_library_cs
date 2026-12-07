@@ -1,6 +1,4 @@
 using System.Globalization;
-using System.Net;
-using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 
@@ -24,38 +22,32 @@ public sealed class HardwareReplayTests
         byte[] range = File.ReadAllBytes(Fixture($"yvt35lx-fk-443-range-{settings}.bin"));
         var commands = new List<string>();
 
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        var server = Task.Run(async () =>
+        using var sensor = new FakeSensor(async (stream, ct) =>
         {
-            using var peer = await listener.AcceptTcpClientAsync(deadline.Token);
-            var stream = peer.GetStream();
             var command = new StringBuilder();
             byte[] one = new byte[1];
             try
             {
-                while (await stream.ReadAsync(one, deadline.Token) == 1)
+                while (await stream.ReadAsync(one, ct) == 1)
                 {
                     if (one[0] != '\n') { command.Append((char)one[0]); continue; }
                     string text = command.ToString();
                     command.Clear();
                     lock (commands) commands.Add(text);
-                    await stream.WriteAsync(responses.TryGetValue(text, out var reply) ? reply : Packets.Create(text[..3], text + "\n"), deadline.Token);
+                    await stream.WriteAsync(responses.TryGetValue(text, out var reply) ? reply : Packets.Create(text[..3], text + "\n"), ct);
                     if (text != "DAT:ri=1") continue;
                     // A recoverable notification, as the sensor sends routinely, must not end the stream.
-                    byte[] notice = Packets.Create("_er", "Transmission timeout\n");
-                    "022"u8.CopyTo(notice.AsSpan(8));
-                    await stream.WriteAsync(notice, deadline.Token);
-                    await stream.WriteAsync(range, deadline.Token);
+                    await stream.WriteAsync(Packets.Create("_er", "Transmission timeout\n", status: "022"), ct);
+                    await stream.WriteAsync(range, ct);
                 }
             }
             catch (IOException) { } // The client may reset the connection when it closes.
-        });
+        }, timeoutSeconds: 15);
+        var deadline = sensor.Deadline;
 
         await using (var client = new Urg3dClient())
         {
-            await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port, deadline.Token);
+            await sensor.ConnectAsync(client);
             await client.WaitUntilReadyAsync(cancellationToken: deadline.Token);
             await client.InitializeAsync(deadline.Token);
             await client.StartAsync(cancellationToken: deadline.Token);
@@ -77,7 +69,7 @@ public sealed class HardwareReplayTests
                 for (int k = 0; k < values.Length; k++) Assert.Equal(row[3 + k], values[k], 1e-12);
             }
         }
-        await server;
+        await sensor.Server;
         Assert.Equal(new[] { "GET:stat", "VER", "DAT:ro=0", "DAT:ri=0", "DAT:ax=0", "GET:_itl", "GET:_itv", "GET:tblh" }, commands.Take(8));
         Assert.Equal(new[] { "DAT:ri=1", "DAT:ri=0" }, commands.TakeLast(2));
     }

@@ -18,7 +18,7 @@ public sealed class MeasurementTests
         Put16(b, 180, 1000);
         Put16(b, intensity ? 184 : 182, 2000);
         if (intensity) { Put16(b, 182, 123); Put16(b, 186, 456); }
-        return new(intensity ? "_ri" : "_ro", "000", 0, 0, b);
+        return new(intensity ? "_ri" : "_ro", "000", 0, b);
     }
 
     [Theory]
@@ -70,7 +70,7 @@ public sealed class MeasurementTests
         b[10] = 2; b[11] = 2;
         BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(12), 32767);
         BinaryPrimitives.WriteInt32LittleEndian(b.AsSpan(16), -32767);
-        var result = MeasurementDecoder.DecodeAuxiliary(new("_ax", "000", 0, 0, b));
+        var result = MeasurementDecoder.DecodeAuxiliary(new("_ax", "000", 0, b));
         Assert.Equal(500, result.Samples[0].GetGyroDegreesPerSecond(0));
         Assert.Equal(-4, result.Samples[0].GetAccelerationG(0));
         Assert.Null(result.Samples[0].TemperatureCelsius);
@@ -81,7 +81,7 @@ public sealed class MeasurementTests
     public void RejectsTruncatedAuxiliaryData()
     {
         byte[] b = new byte[12]; Put16(b, 0, 12); b[9] = 128; b[10] = 1;
-        Assert.Throws<Urg3dProtocolException>(() => MeasurementDecoder.DecodeAuxiliary(new("_ax", "000", 0, 0, b)));
+        Assert.Throws<Urg3dProtocolException>(() => MeasurementDecoder.DecodeAuxiliary(new("_ax", "000", 0, b)));
     }
 
     internal static void Put16(byte[] b, int offset, ushort value) => BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(offset), value);

@@ -1,10 +1,10 @@
 using System.Globalization;
 using Urg3d;
-using Urg3d.Models;
 
+const string Usage = "Usage: RecordCsv <host> <new-output.csv | output-folder> [seconds=5] [port=10940]";
 if (args.Length == 1 && args[0] is "--help" or "-h")
 {
-    Console.WriteLine("Usage: RecordCsv <host> <new-output.csv | output-folder> [seconds=5] [port=10940]");
+    Console.WriteLine(Usage);
     Console.WriteLine("Records all range/intensity echoes in metres. A folder gets a timestamped file name. Existing files are never overwritten.");
     return 0;
 }
@@ -12,7 +12,7 @@ int seconds = 5, port = 10940;
 if (args.Length is < 2 or > 4 || (args.Length > 2 && (!int.TryParse(args[2], out seconds) || seconds is < 1 or > 3600)) ||
     (args.Length > 3 && (!int.TryParse(args[3], out port) || port is < 1 or > 65535)))
 {
-    Console.Error.WriteLine("Usage: RecordCsv <host> <new-output.csv | output-folder> [seconds=5] [port=10940]");
+    Console.Error.WriteLine(Usage);
     Console.Error.WriteLine("Run with --help for details. In Visual Studio, set the sensor address in the launch profile.");
     return 2;
 }

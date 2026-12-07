@@ -27,7 +27,7 @@ Create one `Urg3dClient` per sensor connection and dispose it with `await using`
 
 Calls are serialized per client. The operation timeout starts after acquiring the client lock; cancellation also applies while waiting for the lock. Disconnect and disposal wait for an active operation to complete, cancel or time out. They do not interrupt it.
 
-Cancelling a queued request does not disconnect an active request. Cancellation, timeout, sensor errors or parsing failures during an active command close the connection so a partial read or late reply cannot affect the next request. Reconnect explicitly before retrying. There is no automatic retry or reconnect policy.
+Cancelling a queued request does not disconnect an active request. Cancellation, timeout, sensor errors or parsing failures during an active command close the connection so a partial read or late reply cannot affect the next request. A stream timeout (no packet within the operation timeout while reading measurements) also closes it. Later calls then throw `InvalidOperationException` with the original failure as its inner exception. Reconnect explicitly before retrying. There is no automatic retry or reconnect policy.
 
 ## Streaming measurements
 

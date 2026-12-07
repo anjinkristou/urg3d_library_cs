@@ -1,9 +1,10 @@
 using Urg3d;
 using Urg3d.Models;
 
+const string Usage = "Usage: Auxiliary <host> [seconds=5] [port=10940]";
 if (args.Length == 1 && args[0] is "--help" or "-h")
 {
-    Console.WriteLine("Usage: Auxiliary <host> [seconds=5] [port=10940]");
+    Console.WriteLine(Usage);
     Console.WriteLine("Streams gyro (degrees/s), acceleration (g), temperature (C) and raw channel values.");
     return 0;
 }
@@ -11,7 +12,7 @@ int seconds = 5, port = 10940;
 if (args.Length is < 1 or > 3 || (args.Length > 1 && (!int.TryParse(args[1], out seconds) || seconds is < 1 or > 3600)) ||
     (args.Length > 2 && (!int.TryParse(args[2], out port) || port is < 1 or > 65535)))
 {
-    Console.Error.WriteLine("Usage: Auxiliary <host> [seconds=5] [port=10940]");
+    Console.Error.WriteLine(Usage);
     Console.Error.WriteLine("Run with --help for details. In Visual Studio, set the sensor address in the launch profile.");
     return 2;
 }

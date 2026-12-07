@@ -8,7 +8,7 @@ using Urg3d.Transport;
 
 namespace Urg3d;
 
-/// <summary>Managed command and streaming client for YVT-35LX VSSP 2.1 sensors.</summary>
+/// <summary>Managed command and streaming client for YVT-35LX sensors using VSSP 2.1 (2.2 is also accepted).</summary>
 public sealed class Urg3dClient : IAsyncDisposable
 {
     private readonly SemaphoreSlim gate = new(1, 1);
@@ -59,7 +59,7 @@ public sealed class Urg3dClient : IAsyncDisposable
     /// <summary>Queries immutable identification information using VER.</summary>
     /// <param name="cancellationToken">Cancels the operation.</param>
     public Task<SensorInfo> GetSensorInfoAsync(CancellationToken cancellationToken = default)
-        => Locked(async () => SensorInfo.Parse((await Command("VER\n", cancellationToken, "vend:")).Payload), cancellationToken);
+        => Locked(() => ReadInfo(cancellationToken), cancellationToken);
 
     /// <summary>Stops acquisition, verifies VSSP 2.1/2.2, and loads current angle calibration.</summary>
     /// <param name="cancellationToken">Cancels initialization.</param>
@@ -68,7 +68,7 @@ public sealed class Urg3dClient : IAsyncDisposable
     {
         EnsureStopped();
         calibration = null;
-        var info = SensorInfo.Parse((await Command("VER\n", cancellationToken, "vend:")).Payload);
+        var info = await ReadInfo(cancellationToken);
         if (info.ProtocolVersion is not ("2.1" or "2.2") || !info.Product.StartsWith("YVT-35LX", StringComparison.Ordinal))
             throw new NotSupportedException($"Initialization requires a YVT-35LX using VSSP 2.1 or 2.2; received {info.Product} / {info.ProtocolVersion}.");
         foreach (string mode in new[] { "ro", "ri", "ax" }) await Command($"DAT:{mode}=0\n", cancellationToken);
@@ -90,10 +90,11 @@ public sealed class Urg3dClient : IAsyncDisposable
             {
                 var response = await SendCommandAsync("GET:stat", deadline.Token).ConfigureAwait(false);
                 string text = Encoding.ASCII.GetString(response.Payload.Span);
+                var lines = text.Split('\n');
                 bool ready = true;
                 foreach (var type in new[] { "_ro", "_ri", "_ax" })
                 {
-                    string? line = text.Split('\n').FirstOrDefault(x => x.StartsWith(type + "=", StringComparison.Ordinal));
+                    string? line = lines.FirstOrDefault(x => x.StartsWith(type + "=", StringComparison.Ordinal));
                     if (line is null || line.Length < 7) throw new Urg3dProtocolException("Missing acquisition status.");
                     string status = line.Substring(4, 3);
                     if (status == "099") ready = false;
@@ -119,8 +120,8 @@ public sealed class Urg3dClient : IAsyncDisposable
     /// <remarks>A partial failure can leave sensor settings changed; query settings before retrying.</remarks>
     public Task SetInterlaceAsync(int horizontal, int vertical, CancellationToken cancellationToken = default)
     {
-        if (horizontal is < 1 or > 20) throw new ArgumentOutOfRangeException(nameof(horizontal));
-        if (vertical is < 1 or > 10) throw new ArgumentOutOfRangeException(nameof(vertical));
+        if (horizontal is < 1 or > MaxHorizontalInterlace) throw new ArgumentOutOfRangeException(nameof(horizontal));
+        if (vertical is < 1 or > MaxVerticalInterlace) throw new ArgumentOutOfRangeException(nameof(vertical));
         return Locked(async () =>
         {
             EnsureStopped();
@@ -141,39 +142,14 @@ public sealed class Urg3dClient : IAsyncDisposable
         int queueCapacity = 512, CancellationToken cancellationToken = default)
     {
         if (!Enum.IsDefined(mode)) throw new ArgumentOutOfRangeException(nameof(mode));
-        if (queueCapacity is < 1 or > 65536) throw new ArgumentOutOfRangeException(nameof(queueCapacity));
-        return Locked(async () =>
-        {
-            EnsureStopped();
-            if (calibration is null) throw new InvalidOperationException("Initialize before starting acquisition.");
-            stream = Active.BeginMeasurements(queueCapacity);
-            rangeCommand = mode == MeasurementMode.Distance ? "ro" : "ri";
-            auxiliary = includeAuxiliary;
-            try
-            {
-                await Command($"DAT:{rangeCommand}=1\n", cancellationToken);
-                if (auxiliary) await Command("DAT:ax=1\n", cancellationToken);
-            }
-            catch { await CloseCore(); throw; }
-        }, cancellationToken);
+        return StartCore(mode == MeasurementMode.Distance ? "ro" : "ri", includeAuxiliary, queueCapacity, cancellationToken);
     }
 
     /// <summary>Starts auxiliary-only acquisition after initialization.</summary>
     /// <param name="queueCapacity">Maximum buffered packets.</param>
     /// <param name="cancellationToken">Cancels starting.</param>
     public Task StartAuxiliaryAsync(int queueCapacity = 512, CancellationToken cancellationToken = default)
-    {
-        if (queueCapacity is < 1 or > 65536) throw new ArgumentOutOfRangeException(nameof(queueCapacity));
-        return Locked(async () =>
-        {
-            EnsureStopped();
-            if (calibration is null) throw new InvalidOperationException("Initialize before starting acquisition.");
-            stream = Active.BeginMeasurements(queueCapacity);
-            auxiliary = true;
-            try { await Command("DAT:ax=1\n", cancellationToken); }
-            catch { await CloseCore(); throw; }
-        }, cancellationToken);
-    }
+        => StartCore(null, true, queueCapacity, cancellationToken);
 
     /// <summary>Reads owned range lines and auxiliary batches from the active acquisition.</summary>
     /// <param name="cancellationToken">Cancels reading and initiates best-effort acquisition stop.</param>
@@ -184,18 +160,22 @@ public sealed class Urg3dClient : IAsyncDisposable
         SensorSession? owner = null;
         try
         {
-            var captured = await Locked(() => Task.FromResult((Active, stream ?? throw new InvalidOperationException("Start acquisition first."),
-                calibration ?? throw new InvalidOperationException("Initialize first."))), cancellationToken);
-            owner = captured.Item1;
-            var input = captured.Item2;
+            // A stream is only set while calibration is loaded.
+            (owner, var input, var current) = await Locked(() => Task.FromResult((Active,
+                stream ?? throw new InvalidOperationException("Start acquisition first."), calibration!)), cancellationToken);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             while (true)
             {
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                deadline.CancelAfter(timeout);
+                deadline.CancelAfter(timeout); // re-arms the same timer for each wait
                 bool available;
                 try { available = await input.WaitToReadAsync(deadline.Token).ConfigureAwait(false); }
                 catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-                { throw new TimeoutException("No measurement packet arrived before the stream timeout."); }
+                {
+                    // Like a command timeout, this closes the session, so stopping does not wait on the silent link too.
+                    var error = new TimeoutException("No measurement packet arrived before the stream timeout.");
+                    owner.Fail(error);
+                    throw error;
+                }
                 if (!available) break;
                 while (input.TryRead(out var packet))
                 {
@@ -204,7 +184,7 @@ public sealed class Urg3dClient : IAsyncDisposable
                     {
                         "_ax" => MeasurementDecoder.DecodeAuxiliary(packet),
                         "ERR" or "_er" => new SensorNotification(packet.Status, packet.Type, Encoding.ASCII.GetString(packet.Payload)),
-                        _ => MeasurementDecoder.DecodeLine(packet, captured.Item3)
+                        _ => MeasurementDecoder.DecodeLine(packet, current)
                     };
                 }
             }
@@ -258,7 +238,7 @@ public sealed class Urg3dClient : IAsyncDisposable
     {
         EnsureStopped();
         // The YVT-35LX-FK answers RST with an empty payload (no command echo), then closes TCP.
-        try { await Command("RST\n", cancellationToken, prefix: ""); }
+        try { await Command("RST\n", cancellationToken); }
         finally { await CloseCore(); }
     }, cancellationToken);
 
@@ -270,23 +250,21 @@ public sealed class Urg3dClient : IAsyncDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(command);
         string value = command.TrimEnd('\n');
-        if (value.Length < 3 || value.Length > 63 || value.Any(c => c < 32 || c > 126)) throw new ArgumentException("Expected one printable ASCII command of 3–63 characters.", nameof(command));
+        if (value.Length < 3 || value.Length > 63 || value.AsSpan().ContainsAnyExceptInRange(' ', '~')) throw new ArgumentException("Expected one printable ASCII command of 3–63 characters.", nameof(command));
         if (value.StartsWith("DAT", StringComparison.Ordinal)) throw new ArgumentException("Use acquisition methods for DAT commands.", nameof(command));
         return Locked(async () =>
         {
             EnsureStopped();
             if (!value.StartsWith("GET:", StringComparison.Ordinal) && value != "VER") calibration = null;
-            var response = await Command(value + "\n", cancellationToken, value == "VER" ? "vend:" : null);
+            var response = await Command(value + "\n", cancellationToken);
             return new CommandResponse(response.Type, response.Status, response.Payload);
         }, cancellationToken);
     }
 
     /// <summary>Stops active acquisition where possible and closes TCP; the client can reconnect.</summary>
     /// <param name="cancellationToken">Cancels waiting for the client lock.</param>
-    public Task DisconnectAsync(CancellationToken cancellationToken = default) => Locked(async () =>
-    {
-        try { await StopCore(cancellationToken); } finally { await CloseCore(); }
-    }, cancellationToken, allowDisposed: true);
+    public Task DisconnectAsync(CancellationToken cancellationToken = default)
+        => Locked(() => StopAndCloseCore(cancellationToken), cancellationToken, allowDisposed: true);
 
     /// <summary>Stops acquisition where possible and closes the connection permanently.</summary>
     public async ValueTask DisposeAsync()
@@ -296,20 +274,46 @@ public sealed class Urg3dClient : IAsyncDisposable
         {
             if (disposed) return;
             disposed = true;
-            try { await StopCore(CancellationToken.None); } catch (IOException) { } catch (TimeoutException) { }
-            finally { await CloseCore(); }
+            await StopAndCloseCore(CancellationToken.None);
         }
         finally { gate.Release(); }
     }
 
-    private SensorSession Active => session is { IsClosed: false } s ? s : throw new InvalidOperationException("Connect to the sensor first.");
+    internal const int MaxHorizontalInterlace = 20, MaxVerticalInterlace = 10;
+
+    private SensorSession Active => session switch
+    {
+        null => throw new InvalidOperationException("Connect to the sensor first."),
+        { Failure: { } failure } => throw new InvalidOperationException("The sensor session has closed; reconnect before retrying.", failure),
+        var s => s,
+    };
     private void EnsureStopped()
     {
         if (stream is not null || Volatile.Read(ref consumer) != 0)
             throw new InvalidOperationException("Stop acquisition and dispose its enumerator before this operation.");
     }
-    private Task<VsspPacket> Command(string command, CancellationToken ct, string? prefix = null)
-        => Active.CommandAsync(command, prefix ?? command.TrimEnd('\n'), timeout, ct);
+    // Replies normally start with the command; VER replies with the vendor line and RST with an empty payload.
+    private Task<VsspPacket> Command(string command, CancellationToken ct)
+        => Active.CommandAsync(command, command switch { "VER\n" => "vend:", "RST\n" => "", _ => command.TrimEnd('\n') }, timeout, ct);
+    private async Task<SensorInfo> ReadInfo(CancellationToken ct) => SensorInfo.Parse((await Command("VER\n", ct)).Payload);
+    private Task StartCore(string? range, bool includeAuxiliary, int queueCapacity, CancellationToken ct)
+    {
+        if (queueCapacity is < 1 or > 65536) throw new ArgumentOutOfRangeException(nameof(queueCapacity));
+        return Locked(async () =>
+        {
+            EnsureStopped();
+            if (calibration is null) throw new InvalidOperationException("Initialize before starting acquisition.");
+            stream = Active.BeginMeasurements(queueCapacity);
+            rangeCommand = range;
+            auxiliary = includeAuxiliary;
+            try
+            {
+                if (rangeCommand is not null) await Command($"DAT:{rangeCommand}=1\n", ct);
+                if (auxiliary) await Command("DAT:ax=1\n", ct);
+            }
+            catch { await CloseCore(); throw; }
+        }, ct);
+    }
     private async Task<InterlaceSettings> GetInterlaceCore(CancellationToken ct)
     {
         async Task<int> Read(string name, int max)
@@ -321,7 +325,7 @@ public sealed class Urg3dClient : IAsyncDisposable
                 throw new Urg3dProtocolException("Invalid interlace response.");
             return count;
         }
-        return new(await Read("_itl", 20), await Read("_itv", 10));
+        return new(await Read("_itl", MaxHorizontalInterlace), await Read("_itv", MaxVerticalInterlace));
     }
     private async Task LoadCalibration(CancellationToken ct)
     {
@@ -347,22 +351,23 @@ public sealed class Urg3dClient : IAsyncDisposable
         }
         finally { stream = null; rangeCommand = null; auxiliary = false; }
     }
+    private async Task StopAndCloseCore(CancellationToken ct)
+    {
+        try { await StopCore(ct); } catch (IOException) { } catch (TimeoutException) { }
+        finally { await CloseCore(); }
+    }
     private async Task CloseCore()
     {
         var old = session;
         session = null; calibration = null; stream = null; rangeCommand = null; auxiliary = false;
         if (old is not null) await old.DisposeAsync().ConfigureAwait(false);
     }
-    private async Task Locked(Func<Task> action, CancellationToken ct, bool allowDisposed = false)
+    private Task Locked(Func<Task> action, CancellationToken ct, bool allowDisposed = false)
+        => Locked(async () => { await action().ConfigureAwait(false); return true; }, ct, allowDisposed);
+    private async Task<T> Locked<T>(Func<Task<T>> action, CancellationToken ct, bool allowDisposed = false)
     {
         await gate.WaitAsync(ct).ConfigureAwait(false);
-        try { if (!allowDisposed) ObjectDisposedException.ThrowIf(disposed, this); await action().ConfigureAwait(false); }
-        finally { gate.Release(); }
-    }
-    private async Task<T> Locked<T>(Func<Task<T>> action, CancellationToken ct)
-    {
-        await gate.WaitAsync(ct).ConfigureAwait(false);
-        try { ObjectDisposedException.ThrowIf(disposed, this); return await action().ConfigureAwait(false); }
+        try { if (!allowDisposed) ObjectDisposedException.ThrowIf(disposed, this); return await action().ConfigureAwait(false); }
         finally { gate.Release(); }
     }
 }

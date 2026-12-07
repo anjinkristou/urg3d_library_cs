@@ -24,7 +24,7 @@ internal static class MeasurementDecoder
         {
             if (entries[i].Length != 4 || !ushort.TryParse(entries[i], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var raw))
                 throw new Urg3dProtocolException("Invalid hexadecimal angle-table entry.");
-            result[i] = raw / 65535.0 * (vertical ? 2 * Math.PI : 1);
+            result[i] = raw / 65535.0 * (vertical ? Math.Tau : 1);
         }
         return result;
     }
@@ -43,7 +43,7 @@ internal static class MeasurementDecoder
         ushort line = U16(b, 16), startSpot = U16(b, 18);
         byte verticalField = header == 20 ? (byte)0 : b[20];
         byte verticalInterlace = header == 20 ? (byte)1 : b[21];
-        Require(line <= 36 && field < 20, "Invalid line or horizontal field index.");
+        Require(line <= 36 && field < Urg3dClient.MaxHorizontalInterlace, "Invalid line or horizontal field index.");
         Require(verticalInterlace == calibration.VerticalAngles.Length && verticalField < verticalInterlace,
             "Measurement interlace does not match loaded calibration; stop and initialize again.");
         int indexLength = U16(b, header), spots = U16(b, header + 2);
@@ -61,17 +61,19 @@ internal static class MeasurementDecoder
             int first = U16(b, header + 4 + spot * 2), end = U16(b, header + 6 + spot * 2);
             Require(first <= end && end <= echoes && end - first <= 4, "Invalid echo index sequence.");
             int absoluteSpot = startSpot + spot;
-            double horizontal = (headAngle + (tailAngle - headAngle) * calibration.HorizontalRatios[absoluteSpot]) / 65535.0 * 2 * Math.PI;
+            double horizontal = (headAngle + (tailAngle - headAngle) * calibration.HorizontalRatios[absoluteSpot]) / 65535.0 * Math.Tau;
             double vertical = calibration.VerticalAngles[verticalField][absoluteSpot];
-            if (vertical > Math.PI) vertical -= 2 * Math.PI;
+            if (vertical > Math.PI) vertical -= Math.Tau;
+            // The echoes of a spot share its direction.
+            var (sinVertical, cosVertical) = Math.SinCos(vertical);
+            var (sinHorizontal, cosHorizontal) = Math.SinCos(horizontal);
             for (int echo = first; echo < end; echo++)
             {
                 int offset = dataStart + echo * stride;
                 double range = U16(b, offset) / 1000.0;
                 ushort? intensity = stride == 4 ? U16(b, offset + 2) : null;
                 points.Add(new(absoluteSpot, echo - first, range, intensity, horizontal, vertical,
-                    range * Math.Cos(vertical) * Math.Cos(horizontal),
-                    range * Math.Cos(vertical) * Math.Sin(horizontal), range * Math.Sin(vertical)));
+                    range * cosVertical * cosHorizontal, range * cosVertical * sinHorizontal, range * sinVertical));
             }
         }
         // YVT-35LX has fewer than 256 spots; its reference path sends one complete line per packet.
@@ -93,7 +95,7 @@ internal static class MeasurementDecoder
         int offset = header;
         for (int i = 0; i < count; i++)
         {
-            var values = new Dictionary<int, int>();
+            var values = new Dictionary<int, int>(channels);
             for (int bit = 31; bit >= 0; bit--)
                 if ((mask & (1u << bit)) != 0)
                 {

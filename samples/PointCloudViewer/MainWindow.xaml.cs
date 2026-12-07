@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Numerics;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -27,7 +28,7 @@ public partial class MainWindow : Window
     private MouseButton? dragButton;
     private Point last;
     private Point? hover;
-    private readonly List<System.Windows.Controls.TextBlock> gridLabels = []; // reused between redraws
+    private readonly List<TextBlock> gridLabels = []; // reused between redraws
     private MeasurementPoint? picked; // front-most point under the cursor in the last redraw
     private Vector3 pivot; // point under the cursor when a drag starts, in sensor coordinates: the rotation center, or the point a pan moves with
     private (double U, double V) pivotAt; // where the pivot stays on screen during a rotation
@@ -36,7 +37,8 @@ public partial class MainWindow : Window
         { new(Color.FromRgb(0, 0, 255), 0), new(Color.FromRgb(127, 255, 127), 0.5), new(Color.FromRgb(255, 0, 0), 1) }, 0);
     private static readonly Brush GrayBrush = new LinearGradientBrush(Color.FromRgb(40, 40, 40), Colors.White, 0);
     // One averaged IMU reading per auxiliary packet, newest last.
-    private readonly Queue<(double[] Accel, double[] Gyro, double? Celsius)> imu = new();
+    private readonly Queue<ImuReading> imu = new();
+    private readonly record struct ImuReading(double[] Accel, double[] Gyro, double? Celsius);
     private const int ImuHistory = 500; // about 5 s at the YVT-35LX rate of 100 packets/s
     private readonly int[] intensityHistogram = new int[4096]; // 16-count bins over the 16-bit intensity range
     private long received, shown;
@@ -44,7 +46,12 @@ public partial class MainWindow : Window
     private long lastCount; // points held at the previous redraw
     private long interactingUntil; // Environment.TickCount64 until which a wheel zoom counts as navigation
     private bool Navigating => dragButton is not null || Environment.TickCount64 < interactingUntil;
-    private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+    private readonly System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew(); // time since the previous redraw ended, for the status bar
+    private long redrawStarted; // Stopwatch timestamp of the latest redraw
+    private int[] background = []; // grid and axes for backgroundCamera
+    private Camera? backgroundCamera;
+    private const float Extent = 35; // the grid covers ±35 m, the sensor's range
+    private static readonly double[] Steps = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20]; // grid spacings and label steps, in metres
     private bool closeRequested;
 
     public MainWindow()
@@ -56,25 +63,34 @@ public partial class MainWindow : Window
         UpdateImuPanel();
         // Redraw in step with WPF's frame updates (a DispatcherTimer rounds up to 15.6 ms ticks and stutters):
         // every frame while navigating, about 30 times a second otherwise to save CPU.
-        CompositionTarget.Rendering += (_, _) => { if (Navigating || clock.ElapsedMilliseconds >= 30) Render(); };
+        CompositionTarget.Rendering += (_, _) =>
+        {
+            if (Navigating || System.Diagnostics.Stopwatch.GetElapsedTime(redrawStarted).TotalMilliseconds >= 30) Render();
+        };
     }
 
     private async void Connect_Click(object sender, RoutedEventArgs e) => await Busy(sensor is null ? ConnectAsync : DisconnectAsync);
 
-    private async void Apply_Click(object sender, RoutedEventArgs e) => await Busy(async () =>
+    private async void Apply_Click(object sender, RoutedEventArgs e) => await RestartReadingAsync(client =>
     {
-        await StopReadingAsync();
-        if (sensor is null) return; // the stream failed meanwhile and disconnected; its message is already shown
         interlaceChanged = true;
-        await sensor.SetInterlaceAsync((int)(Horizontal.SelectedItem ?? 1), (int)(Vertical.SelectedItem ?? 1), lifetime.Token);
-        await StartReadingAsync();
+        return client.SetInterlaceAsync((int)(Horizontal.SelectedItem ?? 1), (int)(Vertical.SelectedItem ?? 1), lifetime.Token);
     });
 
     private async void Imu_Click(object sender, RoutedEventArgs e)
     {
-        if (sensor is not null) await Busy(async () => { await StopReadingAsync(); await StartReadingAsync(); });
+        if (sensor is not null) await RestartReadingAsync();
         else UpdateImuPanel();
     }
+
+    // Stops reading, applies an optional change, and starts again.
+    private Task RestartReadingAsync(Func<Urg3dClient, Task>? change = null) => Busy(async () =>
+    {
+        await StopReadingAsync();
+        if (sensor is not { } client) return; // the stream failed meanwhile and disconnected; its message is already shown
+        if (change is not null) await change(client);
+        await StartReadingAsync();
+    });
 
     private async Task ConnectAsync()
     {
@@ -165,8 +181,7 @@ public partial class MainWindow : Window
     {
         ConnectButton.IsEnabled = ApplyButton.IsEnabled = ImuToggle.IsEnabled = false;
         try { await action(); }
-        catch (Exception ex) when (!closeRequested) { Status.Text = ex.Message; }
-        catch { }
+        catch (Exception ex) { if (!closeRequested) Status.Text = ex.Message; }
         finally
         {
             ConnectButton.IsEnabled = ImuToggle.IsEnabled = true;
@@ -195,8 +210,8 @@ public partial class MainWindow : Window
     private void Render()
     {
         if (bitmap is null) return;
+        redrawStarted = System.Diagnostics.Stopwatch.GetTimestamp();
         int w = bitmap.PixelWidth, h = bitmap.PixelHeight;
-        Array.Clear(pixels);
         double cy = Math.Cos(yaw), sy = Math.Sin(yaw), sp = Math.Sin(pitch);
         var camera = CurrentCamera();
 
@@ -239,55 +254,63 @@ public partial class MainWindow : Window
             Line(camera.Project(a), camera.Project(b), color, size);
         }
 
-        // Grid on the sensor's XY plane (z = 0), ±35 m. Spacing follows the zoom in 1-2-5 steps with
-        // brighter lines every power of ten; a set of parallel lines fades out where tilt and distance pack it tightly.
-        const double Extent = 35;
-        double minor = 10;
-        foreach (double step in (double[])[0.1, 0.2, 0.5, 1, 2, 5, 10])
-            if (step * zoom >= 40 * scale) { minor = step; break; }
-        double major = Math.Pow(10, Math.Floor(Math.Log10(minor) + 1e-9) + 1);
-        void Grid(bool constantX, double tilt)
+        // The grid and axes change only with the camera, so they are drawn into a cached background that starts each redraw.
+        if (camera == backgroundCamera && background.Length == pixels.Length) Array.Copy(background, pixels, pixels.Length);
+        else
         {
-            const int Pieces = 28; // each line is drawn in 2.5 m pieces, so it fades with distance in a perspective view
-            int last = (int)Math.Floor(Extent / minor + 1e-9);
-            for (int k = -last; k <= last; k++)
+            Array.Clear(pixels);
+            // Grid on the sensor's XY plane (z = 0), ±35 m. Spacing follows the zoom in 1-2-5 steps with
+            // brighter lines every power of ten; a set of parallel lines fades out where tilt and distance pack it tightly.
+            double minor = 10;
+            foreach (double step in Steps)
+                if (step * zoom >= 40 * scale || step == 10) { minor = step; break; }
+            double major = Math.Pow(10, Math.Floor(Math.Log10(minor) + 1e-9) + 1);
+            void Grid(bool constantX, double tilt)
             {
-                float c = (float)(k * minor);
-                bool isMajor = Math.Abs(c / major - Math.Round(c / major)) < 1e-6;
-                for (int i = 0; i < Pieces; i++)
+                const int Pieces = 28; // each line is drawn in 2.5 m pieces, so it fades with distance in a perspective view
+                int last = (int)Math.Floor(Extent / minor + 1e-9);
+                for (int k = -last; k <= last; k++)
                 {
-                    float t0 = (float)(-Extent + 2 * Extent * i / Pieces), t1 = (float)(-Extent + 2 * Extent * (i + 1) / Pieces);
-                    Vector3 a = constantX ? new(c, t0, 0) : new(t0, c, 0), b = constantX ? new(c, t1, 0) : new(t1, c, 0);
-                    double pixelsPerMetre = camera.Scale(camera.Depth((a + b) / 2));
-                    if (!(pixelsPerMetre >= 0)) pixelsPerMetre = double.MaxValue; // middle behind the camera: the visible part is close
-                    double fade = c == 0 ? 1 : Math.Clamp(((isMajor ? major : minor) * pixelsPerMetre * tilt - 4 * scale) / (12 * scale), 0, 1);
-                    int gray = (int)(fade * (c == 0 ? 0x70 : isMajor ? 0x58 : 0x30));
-                    if (gray >= 4) Line3(a, b, gray * 0x010101, 1);
+                    float c = (float)(k * minor);
+                    bool isMajor = Math.Abs(c / major - Math.Round(c / major)) < 1e-6;
+                    for (int i = 0; i < Pieces; i++)
+                    {
+                        float t0 = (float)(-Extent + 2 * Extent * i / Pieces), t1 = (float)(-Extent + 2 * Extent * (i + 1) / Pieces);
+                        Vector3 a = constantX ? new(c, t0, 0) : new(t0, c, 0), b = constantX ? new(c, t1, 0) : new(t1, c, 0);
+                        double pixelsPerMetre = camera.Scale(camera.Depth((a + b) / 2));
+                        if (!(pixelsPerMetre >= 0)) pixelsPerMetre = double.MaxValue; // middle behind the camera: the visible part is close
+                        double fade = c == 0 ? 1 : Math.Clamp(((isMajor ? major : minor) * pixelsPerMetre * tilt - 4 * scale) / (12 * scale), 0, 1);
+                        int gray = (int)(fade * (c == 0 ? 0x70 : isMajor ? 0x58 : 0x30));
+                        if (gray >= 4) Line3(a, b, gray * 0x010101, 1);
+                    }
                 }
             }
-        }
-        // Screen distance between neighbouring lines of each set, per metre of spacing and pixel per metre of scale.
-        Grid(true, Math.Abs(sp) / Math.Max(Math.Sqrt(sy * sy + cy * cy * sp * sp), 1e-9));
-        Grid(false, Math.Abs(sp) / Math.Max(Math.Sqrt(cy * cy + sy * sy * sp * sp), 1e-9));
-        Vector3[] corners = [new(-(float)Extent, -(float)Extent, 0), new((float)Extent, -(float)Extent, 0), new((float)Extent, (float)Extent, 0), new(-(float)Extent, (float)Extent, 0)];
-        for (int i = 0; i < 4; i++) Line3(corners[i], corners[(i + 1) % 4], 0x585858, 1);
-        UpdateGridLabels(camera, w, h, minor);
-        GridInfo.Text = FormattableString.Invariant($"Grid: {minor:0.#} m, brighter every {major:0.#} m, ±{Extent:0} m on the sensor XY plane");
+            // Screen distance between neighbouring lines of each set, per metre of spacing and pixel per metre of scale.
+            Grid(true, Math.Abs(sp) / Math.Max(Math.Sqrt(sy * sy + cy * cy * sp * sp), 1e-9));
+            Grid(false, Math.Abs(sp) / Math.Max(Math.Sqrt(cy * cy + sy * sy * sp * sp), 1e-9));
+            Vector3[] corners = [new(-Extent, -Extent, 0), new(Extent, -Extent, 0), new(Extent, Extent, 0), new(-Extent, Extent, 0)];
+            for (int i = 0; i < 4; i++) Line3(corners[i], corners[(i + 1) % 4], 0x585858, 1);
+            UpdateGridLabels(camera, w, h, minor);
+            GridInfo.Text = FormattableString.Invariant($"Grid: {minor:0.#} m, brighter every {major:0.#} m, ±{Extent:0} m on the sensor XY plane");
 
-        // X/Y/Z axes 1 m long from the sensor origin.
-        void Axis(System.Windows.Controls.TextBlock label, Vector3 end, int color)
-        {
-            Line3(Vector3.Zero, end, color, 2);
-            var (u, v) = camera.Project(end);
-            label.Visibility = double.IsNaN(u) ? Visibility.Hidden : Visibility.Visible;
-            System.Windows.Controls.Canvas.SetLeft(label, u / scale + 3);
-            System.Windows.Controls.Canvas.SetTop(label, v / scale - 9);
+            // X/Y/Z axes 1 m long from the sensor origin.
+            void Axis(TextBlock label, Vector3 end, int color)
+            {
+                Line3(Vector3.Zero, end, color, 2);
+                var (u, v) = camera.Project(end);
+                label.Visibility = double.IsNaN(u) ? Visibility.Hidden : Visibility.Visible;
+                Canvas.SetLeft(label, u / scale + 3);
+                Canvas.SetTop(label, v / scale - 9);
+            }
+            Axis(LabelX, Vector3.UnitX, 0xFF5050);
+            Axis(LabelY, Vector3.UnitY, 0x50FF50);
+            Axis(LabelZ, Vector3.UnitZ, 0x5080FF);
+            if (background.Length != pixels.Length) background = new int[pixels.Length];
+            Array.Copy(pixels, background, pixels.Length);
+            backgroundCamera = camera;
         }
-        Axis(LabelX, Vector3.UnitX, 0xFF5050);
-        Axis(LabelY, Vector3.UnitY, 0x50FF50);
-        Axis(LabelZ, Vector3.UnitZ, 0x5080FF);
 
-        int count = 0, mode = ColorBy.SelectedIndex; // 0 range, 1 height, 2 intensity
+        int count = 0, sampled = 0, mode = ColorBy.SelectedIndex; // 0 range, 1 height, 2 intensity
         double low = colorMin, span = Math.Max(colorMax - colorMin, 1e-6), nextMin = double.MaxValue, nextMax = double.MinValue;
         // Intensity spans more than a decade (dark surfaces to retroreflectors), so it is shown on a log scale.
         double logLow = Math.Log(Math.Max(colorMin, 1)), logSpan = Math.Max(Math.Log(Math.Max(colorMax, 1)) - logLow, 1e-6);
@@ -296,7 +319,8 @@ public partial class MainWindow : Window
         (double U, double V) nearestAt = default;
         double radius = 6 * 6 * scale * scale, best = double.MaxValue; // pick the front-most point within 6 units of the cursor
         // While navigating a dense cloud, draw an even subset of about 150,000 points so the view keeps up with the mouse.
-        long stride = Navigating ? Math.Max(1, lastCount / 150_000) : 1;
+        // The color scale then comes from the same subset, which gives practically the same range.
+        int stride = Navigating ? (int)Math.Max(1, lastCount / 150_000) : 1;
         // Draw from a snapshot of the per-line arrays (never modified, only replaced), so the reader is not blocked while drawing.
         MeasurementPoint[][] snapshot;
         lock (lines) snapshot = [.. lines.Values];
@@ -304,28 +328,45 @@ public partial class MainWindow : Window
         double tx = target.X, ty = target.Y, tz = target.Z, rx = camera.Right.X, ry = camera.Right.Y;
         double ux = camera.Up.X, uy = camera.Up.Y, uz = camera.Up.Z, ax = camera.Ahead.X, ay = camera.Ahead.Y, az = camera.Ahead.Z;
         double inverseDistance = 1 / camera.Distance, minDepth = Camera.Near - camera.Distance;
+        // Intensity colors per 16-count histogram bin, so the log is taken 4096 times per redraw instead of once per point.
+        if (mode == 2)
+            for (int bin = 0; bin < grayByBin.Length; bin++) grayByBin[bin] = Gray((Math.Log(bin * 16 + 8) - logLow) / logSpan);
+        int[] canvas = pixels;
+        int next = 0; // index of the next point to draw in the current line, when drawing every stride-th point
         foreach (var points in snapshot)
-            foreach (var p in points)
+        {
+            count += points.Length;
+            int i = next;
+            for (; i < points.Length; i += stride)
             {
+                var p = points[i];
+                sampled++;
                 double value = mode == 1 ? p.Z : mode == 2 ? p.Intensity ?? 0 : p.RangeM;
                 nextMin = Math.Min(nextMin, value);
                 nextMax = Math.Max(nextMax, value);
                 if (mode == 2) intensityHistogram[(int)value >> 4]++;
-                if (count++ % stride != 0) continue;
                 double x = p.X - tx, y = p.Y - ty, z = p.Z - tz, depth = x * ax + y * ay + z * az;
                 if (depth < minDepth) continue; // behind the camera
                 double s = zoom / (1 + depth * inverseDistance);
                 (double U, double V) at = (camera.CenterU + (x * rx + y * ry) * s, camera.CenterV - (x * ux + y * uy + z * uz) * s);
-                int color = mode switch { 1 => Ramp((value - low) / span), 2 => Gray((Math.Log(Math.Max(value, 1)) - logLow) / logSpan), _ => Ramp(value / 10) };
-                Plot(at.U, at.V, color, 2);
+                int color = mode switch { 1 => RampColor((value - low) / span), 2 => grayByBin[(int)value >> 4], _ => RampColor(value / 10) };
+                // A 2x2 dot; out-of-range coordinates wrap to large unsigned values and fail the bounds test.
+                int px = (int)at.U - 1, py = (int)at.V - 1;
+                if ((uint)px < (uint)(w - 1) && (uint)py < (uint)(h - 1))
+                {
+                    int o = py * w + px;
+                    canvas[o] = canvas[o + 1] = canvas[o + w] = canvas[o + w + 1] = color;
+                }
                 if (hover is { } m && dragButton is null)
                 {
                     double d = (at.U - m.X) * (at.U - m.X) + (at.V - m.Y) * (at.V - m.Y);
                     if (d < radius && depth < best) { best = depth; nearest = p; nearestAt = at; }
                 }
             }
+            next = i - points.Length;
+        }
         lastCount = count;
-        if (count > 0) (colorMin, colorMax) = mode == 2 ? IntensityPercentiles(count) : (nextMin, nextMax);
+        if (sampled > 0) (colorMin, colorMax) = mode == 2 ? IntensityPercentiles(sampled) : (nextMin, nextMax);
         (LegendLow.Text, LegendHigh.Text, Legend.Fill, LegendNote.Text) = mode switch
         {
             _ when count == 0 => ("", "", (Brush?)null, ""),
@@ -344,7 +385,7 @@ public partial class MainWindow : Window
         {
             Plot(nearestAt.U, nearestAt.V, 0xFFFFFF, 6);
             Pointer.Text = FormattableString.Invariant(
-                $"X {q.X:F3} m   Y {q.Y:F3} m   Z {q.Z:F3} m   |   range {q.RangeM:F3} m   horizontal {q.HorizontalRad * 180 / Math.PI:F2}°   vertical {q.VerticalRad * 180 / Math.PI:F2}°   intensity {q.Intensity}");
+                $"X {q.X:F3} m   Y {q.Y:F3} m   Z {q.Z:F3} m   |   range {q.RangeM:F3} m   horizontal {double.RadiansToDegrees(q.HorizontalRad):F2}°   vertical {double.RadiansToDegrees(q.VerticalRad):F2}°   intensity {q.Intensity}");
         }
         else Pointer.Text = "Hover over a point to see its coordinates.";
         bitmap.WritePixels(new Int32Rect(0, 0, w, h), pixels, w * 4, 0);
@@ -359,7 +400,7 @@ public partial class MainWindow : Window
         foreach (bool alongX in (bool[])[true, false])
         {
             Vector3 At(double c) => alongX ? new((float)c, 0, 0) : new(0, (float)c, 0);
-            int last = (int)Math.Floor(35 / minor + 1e-9);
+            int last = (int)Math.Floor(Extent / minor + 1e-9);
             for (int k = -last; k <= last; k++)
             {
                 if (k == 0) continue;
@@ -367,9 +408,9 @@ public partial class MainWindow : Window
                 var (u, v) = camera.Project(At(c));
                 if (!(u >= 0 && v >= 0 && u < w && v < h)) continue;
                 var (u2, v2) = camera.Project(At(c + minor));
-                double perMetre = Math.Sqrt((u2 - u) * (u2 - u) + (v2 - v) * (v2 - v)) / minor;
+                double perMetre = double.Hypot(u2 - u, v2 - v) / minor;
                 double step = double.NaN;
-                foreach (double candidate in (double[])[0.1, 0.2, 0.5, 1, 2, 5, 10, 20])
+                foreach (double candidate in Steps)
                 {
                     double lines = candidate / minor;
                     if (lines >= 1 - 1e-9 && Math.Abs(lines - Math.Round(lines)) < 1e-9 && candidate * perMetre >= 70 * scale) { step = candidate; break; }
@@ -377,22 +418,22 @@ public partial class MainWindow : Window
                 if (!(Math.Abs(c / step - Math.Round(c / step)) < 1e-6)) continue; // also skips NaN: no step fits here
                 if (used == gridLabels.Count)
                 {
-                    var created = new System.Windows.Controls.TextBlock { Foreground = Brushes.Gray, FontSize = 10 };
+                    var created = new TextBlock { Foreground = Brushes.Gray, FontSize = 10 };
                     GridLabels.Children.Add(created);
                     gridLabels.Add(created);
                 }
                 var label = gridLabels[used++];
                 label.Text = FormattableString.Invariant($"{(alongX ? "X" : "Y")} {c:0.#} m");
                 label.Visibility = Visibility.Visible;
-                System.Windows.Controls.Canvas.SetLeft(label, u / scale + 2);
-                System.Windows.Controls.Canvas.SetTop(label, v / scale + 1);
+                Canvas.SetLeft(label, u / scale + 2);
+                Canvas.SetTop(label, v / scale + 1);
             }
         }
         for (int i = used; i < gridLabels.Count; i++) gridLabels[i].Visibility = Visibility.Collapsed;
     }
 
     // The IMU samples at 1 kHz and vibrates with the scanning head, so each packet is averaged into one reading.
-    private static (double[], double[], double?) Average(IReadOnlyList<AuxiliarySample> samples)
+    private static ImuReading Average(IReadOnlyList<AuxiliarySample> samples)
     {
         double[] accel = new double[3], gyro = new double[3];
         foreach (var s in samples)
@@ -401,15 +442,15 @@ public partial class MainWindow : Window
                 accel[k] += (s.GetAccelerationG(k) ?? 0) / samples.Count;
                 gyro[k] += (s.GetGyroDegreesPerSecond(k) ?? 0) / samples.Count;
             }
-        return (accel, gyro, samples[^1].TemperatureCelsius);
+        return new(accel, gyro, samples[^1].TemperatureCelsius);
     }
 
     private void UpdateImuPanel()
     {
         ImuPanel.Visibility = ImuToggle.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
-        (double[] Accel, double[] Gyro, double? Celsius)[] history;
-        lock (imu) history = imu.ToArray();
         if (ImuPanel.Visibility != Visibility.Visible) return;
+        ImuReading[] history;
+        lock (imu) history = imu.ToArray();
         if (history.Length == 0)
         {
             AccelText.Text = GyroText.Text = "";
@@ -418,9 +459,9 @@ public partial class MainWindow : Window
             return;
         }
         // Text shows the last 0.1 s; tilt uses the last 0.5 s, so vibration does not make it jitter.
-        double[] Mean(Func<(double[] Accel, double[] Gyro, double? Celsius), double[]> pick, int n) =>
+        double[] Mean(Func<ImuReading, double[]> pick, int n) =>
             [.. Enumerable.Range(0, 3).Select(k => history.TakeLast(n).Average(x => pick(x)[k]))];
-        double Plot(System.Windows.Shapes.Polyline[] traces, Func<(double[] Accel, double[] Gyro, double? Celsius), double[]> pick, double minimumScale)
+        double Plot(System.Windows.Shapes.Polyline[] traces, Func<ImuReading, double[]> pick, double minimumScale)
         {
             double range = Math.Max(minimumScale, history.Max(x => pick(x).Max(Math.Abs)));
             for (int k = 0; k < 3; k++)
@@ -435,7 +476,7 @@ public partial class MainWindow : Window
         double accelScale = Plot([AccelX, AccelY, AccelZ], x => x.Accel, 1.2);
         double gyroScale = Plot([GyroX, GyroY, GyroZ], x => x.Gyro, 10);
         double[] a = Mean(x => x.Accel, 10), g = Mean(x => x.Gyro, 10), up = Mean(x => x.Accel, 50);
-        double tilt = Math.Acos(Math.Clamp(up[1] / Math.Max(Math.Sqrt(up.Sum(v => v * v)), 1e-9), -1, 1)) * 180 / Math.PI;
+        double tilt = double.RadiansToDegrees(Math.Acos(Math.Clamp(up[1] / Math.Max(Math.Sqrt(up.Sum(v => v * v)), 1e-9), -1, 1)));
         AccelText.Text = FormattableString.Invariant($"Accel g     X {a[0],6:F3}  Y {a[1],6:F3}  Z {a[2],6:F3}  ±{accelScale:F1}");
         GyroText.Text = FormattableString.Invariant($"Gyro deg/s  X {g[0],6:F1}  Y {g[1],6:F1}  Z {g[2],6:F1}  ±{gyroScale:F0}");
         ImuText.Text = FormattableString.Invariant($"Tilt from upright {tilt:F1}°   |   Temperature {history[^1].Celsius:F1} °C");
@@ -456,6 +497,11 @@ public partial class MainWindow : Window
 
     // Dark gray (t = 0) to white (t = 1); never black, so weak returns stay visible on the black background.
     private static int Gray(double t) => (40 + (int)(215 * Math.Clamp(t, 0, 1))) * 0x010101;
+
+    private static readonly int[] RampColors = [.. Enumerable.Range(0, 1024).Select(i => Ramp(i / 1023.0))];
+    private readonly int[] grayByBin = new int[4096];
+
+    private static int RampColor(double t) => RampColors[(int)(Math.Clamp(t, 0, 1) * 1023)];
 
     // Blue (t = 0) through green to red (t = 1).
     private static int Ramp(double t)

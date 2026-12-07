@@ -26,7 +26,6 @@ internal static class VsspPacketReader
         return new VsspPacket(
             Encoding.ASCII.GetString(header, 4, 3), Encoding.ASCII.GetString(header, 8, 3),
             BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(16)),
-            BinaryPrimitives.ReadUInt32LittleEndian(header.AsSpan(20)),
-            body.AsSpan(headerLength - HeaderSize).ToArray());
+            headerLength == HeaderSize ? body : body.AsSpan(headerLength - HeaderSize).ToArray());
     }
 }

@@ -20,7 +20,7 @@ public sealed class FrameAssembler
     public FrameAssembler(InterlaceSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
-        if (settings.Horizontal is < 1 or > 20 || settings.Vertical is < 1 or > 10)
+        if (settings.Horizontal is < 1 or > Urg3dClient.MaxHorizontalInterlace || settings.Vertical is < 1 or > Urg3dClient.MaxVerticalInterlace)
             throw new ArgumentOutOfRangeException(nameof(settings));
         this.settings = settings;
     }

@@ -8,18 +8,21 @@ namespace Urg3d.Transport;
 internal sealed class SensorSession : IAsyncDisposable
 {
     private readonly TcpConnection connection;
+    private readonly BufferedStream input; // header and body usually arrive in one socket read
     private readonly CancellationTokenSource lifetime = new();
     private readonly object sync = new();
     private readonly Task reader;
     private Pending? pending;
     private Channel<VsspPacket>? measurements;
     private Exception? failure;
-    internal bool IsClosed { get { lock (sync) return failure is not null; } }
+    internal bool IsClosed => Failure is not null;
+    internal Exception? Failure { get { lock (sync) return failure; } }
     private sealed record Pending(string Type, string Prefix, TaskCompletionSource<VsspPacket> Completion);
 
     internal SensorSession(TcpConnection connection)
     {
         this.connection = connection;
+        input = new BufferedStream(connection.Stream, 65536);
         reader = ReceiveAsync();
     }
 
@@ -35,9 +38,9 @@ internal sealed class SensorSession : IAsyncDisposable
         }
     }
 
-    internal void EndMeasurements(Exception? error = null)
+    internal void EndMeasurements()
     {
-        lock (sync) { measurements?.Writer.TryComplete(error); measurements = null; }
+        lock (sync) { measurements?.Writer.TryComplete(); measurements = null; }
     }
 
     internal async Task<VsspPacket> CommandAsync(string command, string prefix, TimeSpan timeout, CancellationToken ct)
@@ -68,7 +71,7 @@ internal sealed class SensorSession : IAsyncDisposable
         {
             while (true)
             {
-                var packet = await VsspPacketReader.ReadAsync(connection.Stream, lifetime.Token).ConfigureAwait(false);
+                var packet = await VsspPacketReader.ReadAsync(input, lifetime.Token).ConfigureAwait(false);
                 lock (sync)
                 {
                     bool notification = packet.Type is "ERR" or "_er";
@@ -83,11 +86,9 @@ internal sealed class SensorSession : IAsyncDisposable
                             throw new IOException("Measurement queue overflow. Consume data faster or increase the queue capacity; reconnect before retrying.");
                     }
                     else if (pending is { } request && packet.Type == request.Type &&
-                        Encoding.ASCII.GetString(packet.Payload).StartsWith(request.Prefix, StringComparison.Ordinal))
+                        Encoding.ASCII.GetString(packet.Payload) is var text && text.StartsWith(request.Prefix, StringComparison.Ordinal))
                     {
-                        if (packet.Status != "000")
-                            request.Completion.TrySetException(new Urg3dSensorException(packet.Type, packet.Status,
-                                Encoding.ASCII.GetString(packet.Payload)));
+                        if (packet.Status != "000") request.Completion.TrySetException(new Urg3dSensorException(packet.Type, packet.Status, text));
                         else request.Completion.TrySetResult(packet);
                     }
                 }
@@ -101,7 +102,7 @@ internal sealed class SensorSession : IAsyncDisposable
         if (failure is not null) throw new IOException("The sensor session has closed; reconnect before retrying.", failure);
     }
 
-    private void Fail(Exception ex)
+    internal void Fail(Exception ex)
     {
         lock (sync)
         {
