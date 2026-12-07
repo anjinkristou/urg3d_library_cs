@@ -1,5 +1,7 @@
 # URG3D for .NET
 
+[![Build and test](https://github.com/anjinkristou/urg3d_library_cs/actions/workflows/ci.yml/badge.svg)](https://github.com/anjinkristou/urg3d_library_cs/actions/workflows/ci.yml)
+
 A managed C# library targeting **Hokuyo YVT-35LX-F0 and YVT-35LX-FK** sensors over Ethernet using VSSP 2.1.
 
 **.NET 10 LTS · Windows x64 · BSD-2-Clause · Development preview**

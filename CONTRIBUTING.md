@@ -21,3 +21,9 @@ Note the protocol source for new commands. For recorded fixtures, include firmwa
 
 Follow `.editorconfig`. Keep changes focused, preserve upstream notices, and add an entry under Unreleased in [CHANGELOG.md](CHANGELOG.md). Explain user-visible behavior and verification in the pull request.
 
+## Release
+
+1. Set `<Version>` in `src/Urg3d/Urg3d.csproj` and move the Unreleased entries in [CHANGELOG.md](CHANGELOG.md) under that version and date.
+2. Commit, then tag and push: `git tag v<version>` and `git push origin v<version>`. The tag must match `<Version>` with a `v` prefix.
+3. The release workflow builds, tests, packs and creates a GitHub release with the package attached; versions with a suffix such as `-alpha.1` are marked as pre-releases. It then publishes to nuget.org through trusted publishing, using a policy on nuget.org for this repository and `release.yml`, so no API key is stored.
+

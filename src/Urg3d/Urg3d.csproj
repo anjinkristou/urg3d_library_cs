@@ -5,7 +5,15 @@
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <PackageTags>hokuyo;lidar;vssp;yvt-35lx</PackageTags>
+    <PackageTags>hokuyo;lidar;vssp;yvt-35lx;point-cloud;3d-lidar</PackageTags>
+    <Authors>Mehrez Kristou</Authors>
+    <PackageProjectUrl>https://github.com/anjinkristou/urg3d_library_cs</PackageProjectUrl>
+    <Copyright>Copyright (c) 2025 3D-URG User's Group; Copyright (c) 2026 Mehrez Kristou (C# port)</Copyright>
+    <!-- Repository URL and commit come from the git remote; Source Link lets debuggers step into this source. -->
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
   <ItemGroup>
     <None Include="../../LICENSE" Pack="true" PackagePath="/" />
