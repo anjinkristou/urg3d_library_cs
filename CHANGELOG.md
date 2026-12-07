@@ -2,6 +2,12 @@
 
 Preview APIs may change between versions.
 
+## Unreleased
+
+- Routine `0xx` sensor notifications (such as `021`/`022` timeouts) that arrive when not acquiring, for example right after connecting or while stopping, are now dropped instead of closing the session. A busy sensor could otherwise fail a connection or an interlace change with "Connect to the sensor first."
+- PointCloudViewer: perspective view, on by default, with an orthographic option; panning moves the point grabbed with the cursor, zooming moves toward the point under the cursor, and grid lines and labels thin out with distance.
+- PointCloudViewer: a stream failure is reported as such, instead of as a null reference error or "Connect to the sensor first."; if the interlace setting could not be restored, the message says so.
+
 ## 0.1.0-alpha.1 (2026-12-07)
 
 Initial preview for YVT-35LX-F0 and YVT-35LX-FK sensors using VSSP 2.1.

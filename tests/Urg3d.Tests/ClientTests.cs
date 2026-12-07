@@ -35,6 +35,33 @@ public sealed class ClientTests
         await server;
     }
 
+    [Fact]
+    public async Task IgnoresTimeoutNotificationsOutsideAcquisition()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var server = Task.Run(async () =>
+        {
+            using var peer = await listener.AcceptTcpClientAsync(deadline.Token);
+            var stream = peer.GetStream();
+            // A busy YVT-35LX-FK can send these right after a connection opens, before any command.
+            foreach (var (status, text) in new[] { ("021", "Internal process overload timeout\n"), ("022", "Transmission timeout\n") })
+            {
+                byte[] notice = Packets.Create("_er", text);
+                Encoding.ASCII.GetBytes(status).CopyTo(notice.AsSpan(8));
+                await stream.WriteAsync(notice, deadline.Token);
+            }
+            await stream.ReadExactlyAsync(new byte[4], deadline.Token);
+            await stream.WriteAsync(Packets.Create(payload: Packets.Version), deadline.Token);
+        });
+        await using var client = new Urg3dClient();
+        await client.ConnectAsync("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port, deadline.Token);
+        await Task.Delay(200, deadline.Token); // let the notifications arrive before the command
+        Assert.Equal("TEST-ONLY", (await client.GetSensorInfoAsync(deadline.Token)).SerialNumber);
+        await server;
+    }
+
     [Theory]
     [InlineData("ERR")]
     [InlineData("_er")]

@@ -18,6 +18,7 @@
         <ComboBoxItem Content="Intensity" />
       </ComboBox>
       <CheckBox x:Name="ImuToggle" Content="IMU" IsChecked="True" Foreground="White" VerticalAlignment="Center" Margin="24,0,0,0" Click="Imu_Click" />
+      <CheckBox x:Name="PerspectiveToggle" Content="Perspective" IsChecked="True" Foreground="White" VerticalAlignment="Center" Margin="16,0,0,0" ToolTip="Off: orthographic view, with the same scale at every distance" />
     </StackPanel>
     <TextBlock x:Name="Info" DockPanel.Dock="Top" Text="Not connected" Foreground="White" Margin="8,0,8,4" />
     <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Foreground="Orange" Margin="8,2" />

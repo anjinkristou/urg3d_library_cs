@@ -72,8 +72,11 @@ internal sealed class SensorSession : IAsyncDisposable
                 lock (sync)
                 {
                     bool notification = packet.Type is "ERR" or "_er";
-                    if (notification && (measurements is null || packet.Status == "000" || packet.Status[0] != '0'))
+                    if (notification && (packet.Status == "000" || packet.Status[0] != '0'))
                         throw new Urg3dSensorException(packet.Type, packet.Status, Encoding.ASCII.GetString(packet.Payload));
+                    // Routine 0xx notifications (such as 021/022 timeouts) can also arrive when not acquiring, even
+                    // right after connecting; with no stream to deliver them to, they are dropped.
+                    if (notification && measurements is null) continue;
                     if (packet.Type is "_ro" or "_ri" or "_ax" || notification)
                     {
                         if (measurements is not null && !measurements.Writer.TryWrite(packet))

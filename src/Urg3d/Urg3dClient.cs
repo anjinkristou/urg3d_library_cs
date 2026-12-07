@@ -336,7 +336,6 @@ public sealed class Urg3dClient : IAsyncDisposable
     {
         if (stream is null) return;
         // Complete the queue first: packets arriving before the sensor stops are dropped instead of overflowing it.
-        // shortcut: a 0xx ERR/_er notification arriving during the stop round-trip closes the session; route it to a drop path if hardware shows this.
         session?.EndMeasurements();
         try
         {

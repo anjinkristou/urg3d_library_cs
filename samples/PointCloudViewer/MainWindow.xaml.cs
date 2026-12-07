@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Numerics;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -18,16 +19,18 @@ public partial class MainWindow : Window
     private readonly CancellationTokenSource lifetime = new();
     private Urg3dClient? sensor;
     private InterlaceSettings? original;
+    private bool interlaceChanged; // set by Apply interlace; only then is the original put back on disconnect
     private CancellationTokenSource? reading;
     private Task reader = Task.CompletedTask;
-    private double yaw, pitch, zoom, panX, panY;
+    private double yaw, pitch, zoom; // zoom: device pixels per metre at the target's depth
+    private Vector3 target; // the point the view is centered on, in sensor coordinates
     private MouseButton? dragButton;
     private Point last;
     private Point? hover;
     private readonly List<System.Windows.Controls.TextBlock> gridLabels = []; // reused between redraws
     private MeasurementPoint? picked; // front-most point under the cursor in the last redraw
-    private (double X, double Y, double Z) pivot; // rotation center while left-dragging, in sensor coordinates
-    private (double U, double V) pivotAt; // where the pivot stays on screen during the drag
+    private Vector3 pivot; // point under the cursor when a drag starts, in sensor coordinates: the rotation center, or the point a pan moves with
+    private (double U, double V) pivotAt; // where the pivot stays on screen during a rotation
     private double colorMin, colorMax = 1; // height/intensity scale, taken from all points held in the previous redraw
     private static readonly Brush RampBrush = new LinearGradientBrush(new GradientStopCollection
         { new(Color.FromRgb(0, 0, 255), 0), new(Color.FromRgb(127, 255, 127), 0.5), new(Color.FromRgb(255, 0, 0), 1) }, 0);
@@ -61,7 +64,9 @@ public partial class MainWindow : Window
     private async void Apply_Click(object sender, RoutedEventArgs e) => await Busy(async () =>
     {
         await StopReadingAsync();
-        await sensor!.SetInterlaceAsync((int)(Horizontal.SelectedItem ?? 1), (int)(Vertical.SelectedItem ?? 1), lifetime.Token);
+        if (sensor is null) return; // the stream failed meanwhile and disconnected; its message is already shown
+        interlaceChanged = true;
+        await sensor.SetInterlaceAsync((int)(Horizontal.SelectedItem ?? 1), (int)(Vertical.SelectedItem ?? 1), lifetime.Token);
         await StartReadingAsync();
     });
 
@@ -100,13 +105,14 @@ public partial class MainWindow : Window
         {
             await StopReadingAsync();
             // Interlace changes persist on the sensor; put back what we found.
-            if (original is not null && await client.GetInterlaceAsync() != original)
+            if (interlaceChanged && original is not null && await client.GetInterlaceAsync() != original)
                 await client.SetInterlaceAsync(original.Horizontal, original.Vertical);
         }
         finally
         {
             await client.DisposeAsync();
             original = null;
+            interlaceChanged = false;
             ConnectButton.Content = "Connect";
             Info.Text = "Not connected";
         }
@@ -148,8 +154,11 @@ public partial class MainWindow : Window
 
     private async void StreamFailed(Exception error) => await Busy(async () =>
     {
+        string note = "";
+        // The failed connection cannot restore the interlace setting; say so rather than hide the stream error.
         try { await DisconnectAsync(); }
-        finally { Status.Text = $"Stream stopped: {error.Message}"; }
+        catch { note = " The original interlace setting was not restored; connect again to set it back."; }
+        Status.Text = $"Stream stopped: {error.Message}{note}";
     });
 
     private async Task Busy(Func<Task> action)
@@ -179,8 +188,8 @@ public partial class MainWindow : Window
     {
         yaw = Math.PI / 2; // look along +X, the sensor's forward axis
         pitch = 0.3;
-        zoom = 60 * scale; // device pixels per metre
-        panX = panY = 0;
+        zoom = 60 * scale;
+        target = Vector3.Zero;
     }
 
     private void Render()
@@ -188,12 +197,8 @@ public partial class MainWindow : Window
         if (bitmap is null) return;
         int w = bitmap.PixelWidth, h = bitmap.PixelHeight;
         Array.Clear(pixels);
-        double cy = Math.Cos(yaw), sy = Math.Sin(yaw), cp = Math.Cos(pitch), sp = Math.Sin(pitch);
-        double centerU = w / 2.0 + panX, centerV = h / 2.0 + panY;
-
-        // Orthographic view: yaw around the sensor Z axis, then tilt by pitch. Returns device-pixel coordinates.
-        (double U, double V) Project(double x, double y, double z)
-            => (centerU + (x * cy - y * sy) * zoom, centerV - ((x * sy + y * cy) * sp + z * cp) * zoom);
+        double cy = Math.Cos(yaw), sy = Math.Sin(yaw), sp = Math.Sin(pitch);
+        var camera = CurrentCamera();
 
         void Plot(double u, double v, int color, int size)
         {
@@ -215,7 +220,7 @@ public partial class MainWindow : Window
                 else { if (r < t0) return false; t1 = Math.Min(t1, r); }
                 return true;
             }
-            if (double.IsNaN(du + dv) || !(Clip(-du, a.U) && Clip(du, w - 1 - a.U) && Clip(-dv, a.V) && Clip(dv, h - 1 - a.V))) return;
+            if (!(Clip(-du, a.U) && Clip(du, w - 1 - a.U) && Clip(-dv, a.V) && Clip(dv, h - 1 - a.V))) return;
             int steps = (int)(Math.Max(Math.Abs(du), Math.Abs(dv)) * (t1 - t0)) + 1;
             for (int i = 0; i <= steps; i++)
             {
@@ -224,46 +229,63 @@ public partial class MainWindow : Window
             }
         }
 
+        // A 3D segment, cut where it passes behind the camera.
+        void Line3(Vector3 a, Vector3 b, int color, int size)
+        {
+            double da = camera.Distance + camera.Depth(a) - 2 * Camera.Near, db = camera.Distance + camera.Depth(b) - 2 * Camera.Near; // cut with a margin, so rounding never leaves an end behind
+            if (da < 0 && db < 0) return;
+            if (da < 0) a = Vector3.Lerp(a, b, (float)(da / (da - db)));
+            else if (db < 0) b = Vector3.Lerp(b, a, (float)(db / (db - da)));
+            Line(camera.Project(a), camera.Project(b), color, size);
+        }
+
         // Grid on the sensor's XY plane (z = 0), ±35 m. Spacing follows the zoom in 1-2-5 steps with
-        // brighter lines every power of ten; a set of parallel lines fades out where the tilt packs it tightly.
+        // brighter lines every power of ten; a set of parallel lines fades out where tilt and distance pack it tightly.
         const double Extent = 35;
         double minor = 10;
         foreach (double step in (double[])[0.1, 0.2, 0.5, 1, 2, 5, 10])
             if (step * zoom >= 40 * scale) { minor = step; break; }
         double major = Math.Pow(10, Math.Floor(Math.Log10(minor) + 1e-9) + 1);
-        void Grid(bool constantX, double pixelsPerMetre)
+        void Grid(bool constantX, double tilt)
         {
+            const int Pieces = 28; // each line is drawn in 2.5 m pieces, so it fades with distance in a perspective view
             int last = (int)Math.Floor(Extent / minor + 1e-9);
             for (int k = -last; k <= last; k++)
             {
-                double c = k * minor;
+                float c = (float)(k * minor);
                 bool isMajor = Math.Abs(c / major - Math.Round(c / major)) < 1e-6;
-                double fade = c == 0 ? 1 : Math.Clamp(((isMajor ? major : minor) * pixelsPerMetre - 4 * scale) / (12 * scale), 0, 1);
-                int gray = (int)(fade * (c == 0 ? 0x70 : isMajor ? 0x58 : 0x30));
-                if (gray < 4) continue;
-                if (constantX) Line(Project(c, -Extent, 0), Project(c, Extent, 0), gray * 0x010101, 1);
-                else Line(Project(-Extent, c, 0), Project(Extent, c, 0), gray * 0x010101, 1);
+                for (int i = 0; i < Pieces; i++)
+                {
+                    float t0 = (float)(-Extent + 2 * Extent * i / Pieces), t1 = (float)(-Extent + 2 * Extent * (i + 1) / Pieces);
+                    Vector3 a = constantX ? new(c, t0, 0) : new(t0, c, 0), b = constantX ? new(c, t1, 0) : new(t1, c, 0);
+                    double pixelsPerMetre = camera.Scale(camera.Depth((a + b) / 2));
+                    if (!(pixelsPerMetre >= 0)) pixelsPerMetre = double.MaxValue; // middle behind the camera: the visible part is close
+                    double fade = c == 0 ? 1 : Math.Clamp(((isMajor ? major : minor) * pixelsPerMetre * tilt - 4 * scale) / (12 * scale), 0, 1);
+                    int gray = (int)(fade * (c == 0 ? 0x70 : isMajor ? 0x58 : 0x30));
+                    if (gray >= 4) Line3(a, b, gray * 0x010101, 1);
+                }
             }
         }
-        // Screen distance per metre between neighbouring lines of each set.
-        Grid(true, zoom * Math.Abs(sp) / Math.Max(Math.Sqrt(sy * sy + cy * cy * sp * sp), 1e-9));
-        Grid(false, zoom * Math.Abs(sp) / Math.Max(Math.Sqrt(cy * cy + sy * sy * sp * sp), 1e-9));
-        var corners = new[] { Project(-Extent, -Extent, 0), Project(Extent, -Extent, 0), Project(Extent, Extent, 0), Project(-Extent, Extent, 0) };
-        for (int i = 0; i < 4; i++) Line(corners[i], corners[(i + 1) % 4], 0x585858, 1);
-        UpdateGridLabels(Project, w, h, minor, (zoom * Math.Sqrt(cy * cy + sy * sy * sp * sp), zoom * Math.Sqrt(sy * sy + cy * cy * sp * sp)));
+        // Screen distance between neighbouring lines of each set, per metre of spacing and pixel per metre of scale.
+        Grid(true, Math.Abs(sp) / Math.Max(Math.Sqrt(sy * sy + cy * cy * sp * sp), 1e-9));
+        Grid(false, Math.Abs(sp) / Math.Max(Math.Sqrt(cy * cy + sy * sy * sp * sp), 1e-9));
+        Vector3[] corners = [new(-(float)Extent, -(float)Extent, 0), new((float)Extent, -(float)Extent, 0), new((float)Extent, (float)Extent, 0), new(-(float)Extent, (float)Extent, 0)];
+        for (int i = 0; i < 4; i++) Line3(corners[i], corners[(i + 1) % 4], 0x585858, 1);
+        UpdateGridLabels(camera, w, h, minor);
         GridInfo.Text = FormattableString.Invariant($"Grid: {minor:0.#} m, brighter every {major:0.#} m, ±{Extent:0} m on the sensor XY plane");
 
         // X/Y/Z axes 1 m long from the sensor origin.
-        var origin = Project(0, 0, 0);
-        void Axis(System.Windows.Controls.TextBlock label, (double U, double V) end, int color)
+        void Axis(System.Windows.Controls.TextBlock label, Vector3 end, int color)
         {
-            Line(origin, end, color, 2);
-            System.Windows.Controls.Canvas.SetLeft(label, end.U / scale + 3);
-            System.Windows.Controls.Canvas.SetTop(label, end.V / scale - 9);
+            Line3(Vector3.Zero, end, color, 2);
+            var (u, v) = camera.Project(end);
+            label.Visibility = double.IsNaN(u) ? Visibility.Hidden : Visibility.Visible;
+            System.Windows.Controls.Canvas.SetLeft(label, u / scale + 3);
+            System.Windows.Controls.Canvas.SetTop(label, v / scale - 9);
         }
-        Axis(LabelX, Project(1, 0, 0), 0xFF5050);
-        Axis(LabelY, Project(0, 1, 0), 0x50FF50);
-        Axis(LabelZ, Project(0, 0, 1), 0x5080FF);
+        Axis(LabelX, Vector3.UnitX, 0xFF5050);
+        Axis(LabelY, Vector3.UnitY, 0x50FF50);
+        Axis(LabelZ, Vector3.UnitZ, 0x5080FF);
 
         int count = 0, mode = ColorBy.SelectedIndex; // 0 range, 1 height, 2 intensity
         double low = colorMin, span = Math.Max(colorMax - colorMin, 1e-6), nextMin = double.MaxValue, nextMax = double.MinValue;
@@ -278,6 +300,10 @@ public partial class MainWindow : Window
         // Draw from a snapshot of the per-line arrays (never modified, only replaced), so the reader is not blocked while drawing.
         MeasurementPoint[][] snapshot;
         lock (lines) snapshot = [.. lines.Values];
+        // Camera.Project inlined for the point loop, which runs for every point on every redraw.
+        double tx = target.X, ty = target.Y, tz = target.Z, rx = camera.Right.X, ry = camera.Right.Y;
+        double ux = camera.Up.X, uy = camera.Up.Y, uz = camera.Up.Z, ax = camera.Ahead.X, ay = camera.Ahead.Y, az = camera.Ahead.Z;
+        double inverseDistance = 1 / camera.Distance, minDepth = Camera.Near - camera.Distance;
         foreach (var points in snapshot)
             foreach (var p in points)
             {
@@ -286,13 +312,15 @@ public partial class MainWindow : Window
                 nextMax = Math.Max(nextMax, value);
                 if (mode == 2) intensityHistogram[(int)value >> 4]++;
                 if (count++ % stride != 0) continue;
-                var at = Project(p.X, p.Y, p.Z);
+                double x = p.X - tx, y = p.Y - ty, z = p.Z - tz, depth = x * ax + y * ay + z * az;
+                if (depth < minDepth) continue; // behind the camera
+                double s = zoom / (1 + depth * inverseDistance);
+                (double U, double V) at = (camera.CenterU + (x * rx + y * ry) * s, camera.CenterV - (x * ux + y * uy + z * uz) * s);
                 int color = mode switch { 1 => Ramp((value - low) / span), 2 => Gray((Math.Log(Math.Max(value, 1)) - logLow) / logSpan), _ => Ramp(value / 10) };
                 Plot(at.U, at.V, color, 2);
                 if (hover is { } m && dragButton is null)
                 {
                     double d = (at.U - m.X) * (at.U - m.X) + (at.V - m.Y) * (at.V - m.Y);
-                    double depth = (p.X * sy + p.Y * cy) * cp - p.Z * sp; // distance into the screen
                     if (d < radius && depth < best) { best = depth; nearest = p; nearestAt = at; }
                 }
             }
@@ -324,23 +352,29 @@ public partial class MainWindow : Window
     }
 
     // Distance labels along the X and Y axes on grid lines, in 1-2-5 steps at least 70 units apart so they never overlap.
-    private void UpdateGridLabels(Func<double, double, double, (double U, double V)> project, int w, int h, double minor, (double X, double Y) pixelsPerMetre)
+    // The step is chosen at each label's own scale, so in perspective distant labels thin out to round values.
+    private void UpdateGridLabels(Camera camera, int w, int h, double minor)
     {
         int used = 0;
-        foreach (var (alongX, perMetre) in new[] { (true, pixelsPerMetre.X), (false, pixelsPerMetre.Y) })
+        foreach (bool alongX in (bool[])[true, false])
         {
-            double step = double.NaN;
-            foreach (double candidate in (double[])[0.1, 0.2, 0.5, 1, 2, 5, 10, 20])
+            Vector3 At(double c) => alongX ? new((float)c, 0, 0) : new(0, (float)c, 0);
+            int last = (int)Math.Floor(35 / minor + 1e-9);
+            for (int k = -last; k <= last; k++)
             {
-                double lines = candidate / minor;
-                if (lines >= 1 - 1e-9 && Math.Abs(lines - Math.Round(lines)) < 1e-9 && candidate * perMetre >= 70 * scale) { step = candidate; break; }
-            }
-            if (double.IsNaN(step)) continue;
-            for (double c = -Math.Floor(35 / step) * step; c <= 35 + 1e-9; c += step)
-            {
-                if (Math.Abs(c) < 1e-9) continue;
-                var (u, v) = alongX ? project(c, 0, 0) : project(0, c, 0);
-                if (u < 0 || v < 0 || u >= w || v >= h) continue;
+                if (k == 0) continue;
+                double c = k * minor;
+                var (u, v) = camera.Project(At(c));
+                if (!(u >= 0 && v >= 0 && u < w && v < h)) continue;
+                var (u2, v2) = camera.Project(At(c + minor));
+                double perMetre = Math.Sqrt((u2 - u) * (u2 - u) + (v2 - v) * (v2 - v)) / minor;
+                double step = double.NaN;
+                foreach (double candidate in (double[])[0.1, 0.2, 0.5, 1, 2, 5, 10, 20])
+                {
+                    double lines = candidate / minor;
+                    if (lines >= 1 - 1e-9 && Math.Abs(lines - Math.Round(lines)) < 1e-9 && candidate * perMetre >= 70 * scale) { step = candidate; break; }
+                }
+                if (!(Math.Abs(c / step - Math.Round(c / step)) < 1e-6)) continue; // also skips NaN: no step fits here
                 if (used == gridLabels.Count)
                 {
                     var created = new System.Windows.Controls.TextBlock { Foreground = Brushes.Gray, FontSize = 10 };
@@ -450,18 +484,10 @@ public partial class MainWindow : Window
         if (e.ChangedButton == MouseButton.Left && e.ClickCount == 2) { ResetView(); return; }
         dragButton = e.ChangedButton;
         last = PixelAt(e);
-        if (dragButton == MouseButton.Left && bitmap is not null)
+        if (bitmap is not null)
         {
-            // Orbit around the point under the cursor; over empty space, around the spot on the
-            // plane through the sensor that faces the viewer.
-            if (picked is { } q) pivot = (q.X, q.Y, q.Z);
-            else
-            {
-                var (right, up) = Camera();
-                double a = (last.X - bitmap.PixelWidth / 2.0 - panX) / zoom, b = (bitmap.PixelHeight / 2.0 + panY - last.Y) / zoom;
-                pivot = (a * right.X + b * up.X, a * right.Y + b * up.Y, a * right.Z + b * up.Z);
-            }
-            pivotAt = ToScreen(pivot);
+            pivot = PointUnder(last);
+            pivotAt = CurrentCamera().Project(pivot);
         }
         Viewport.CaptureMouse();
     }
@@ -474,14 +500,22 @@ public partial class MainWindow : Window
         {
             // Half a turn per view width; the side facing the viewer follows the mouse.
             double rate = Math.PI / bitmap.PixelWidth;
+            var before = CurrentCamera();
+            var offset = pivot - target;
+            float right = Vector3.Dot(offset, before.Right), up = Vector3.Dot(offset, before.Up), ahead = Vector3.Dot(offset, before.Ahead);
             yaw += dx * rate;
             pitch = Math.Clamp(pitch + dy * rate, -Math.PI / 2, Math.PI / 2);
-            // Pan so the pivot stays where it was on screen.
-            var (u, v) = ToScreen(pivot);
-            panX += pivotAt.U - u;
-            panY += pivotAt.V - v;
+            // Keep the pivot at the same place relative to the camera, so it stays put on screen at the same size.
+            var after = CurrentCamera();
+            target = pivot - after.Right * right - after.Up * up - after.Ahead * ahead;
         }
-        else if (dragButton is MouseButton.Right or MouseButton.Middle) { panX += dx; panY += dy; }
+        else if (dragButton is MouseButton.Right or MouseButton.Middle && bitmap is not null)
+        {
+            // Move in the view plane at the pivot's depth, so the point grabbed follows the cursor.
+            var camera = CurrentCamera();
+            double perMetre = camera.Scale(camera.Depth(pivot));
+            target -= camera.Right * (float)(dx / perMetre) - camera.Up * (float)(dy / perMetre);
+        }
         last = now;
         hover = now;
     }
@@ -493,31 +527,53 @@ public partial class MainWindow : Window
         Viewport.ReleaseMouseCapture();
     }
 
-    // Screen axes in sensor coordinates; must match Project in Render.
-    private ((double X, double Y, double Z) Right, (double X, double Y, double Z) Up) Camera()
+    // The view: yaw around the sensor Z axis, then tilt by pitch, looking at the target from
+    // Distance away (infinite for an orthographic view). Zoom is device pixels per metre at the target's depth.
+    private readonly record struct Camera(Vector3 Target, Vector3 Right, Vector3 Up, Vector3 Ahead, double Zoom, double Distance, double CenterU, double CenterV)
     {
-        double cy = Math.Cos(yaw), sy = Math.Sin(yaw), cp = Math.Cos(pitch), sp = Math.Sin(pitch);
-        return ((cy, -sy, 0), (sy * sp, cy * sp, cp));
+        public const double Near = 0.1; // metres in front of the camera; anything closer is not drawn
+
+        public double Depth(Vector3 p) => Vector3.Dot(p - Target, Ahead); // along the view direction, from the target's depth
+
+        public double Scale(double depth) => Distance + depth < Near ? double.NaN : Zoom / (1 + depth / Distance);
+
+        public (double U, double V) Project(Vector3 p)
+        {
+            var d = p - Target;
+            double s = Scale(Vector3.Dot(d, Ahead));
+            return (CenterU + Vector3.Dot(d, Right) * s, CenterV - Vector3.Dot(d, Up) * s);
+        }
     }
 
-    private (double U, double V) ToScreen((double X, double Y, double Z) p)
+    private const double FieldOfView = 50 * Math.PI / 180; // vertical, in perspective
+
+    private Camera CurrentCamera()
     {
-        var (right, up) = Camera();
-        return (bitmap!.PixelWidth / 2.0 + panX + (p.X * right.X + p.Y * right.Y) * zoom,
-                bitmap.PixelHeight / 2.0 + panY - (p.X * up.X + p.Y * up.Y + p.Z * up.Z) * zoom);
+        double cy = Math.Cos(yaw), sy = Math.Sin(yaw), cp = Math.Cos(pitch), sp = Math.Sin(pitch);
+        double h = bitmap?.PixelHeight ?? 1;
+        double distance = PerspectiveToggle.IsChecked == true ? h / 2 / Math.Tan(FieldOfView / 2) / zoom : double.PositiveInfinity;
+        return new(target, new((float)cy, (float)-sy, 0), new((float)(sy * sp), (float)(cy * sp), (float)cp), new((float)(sy * cp), (float)(cy * cp), (float)-sp),
+            zoom, distance, (bitmap?.PixelWidth ?? 1) / 2.0, h / 2);
+    }
+
+    // The front-most point under the cursor; over empty space, the spot at the target's depth.
+    private Vector3 PointUnder(Point at)
+    {
+        if (picked is { } q) return new((float)q.X, (float)q.Y, (float)q.Z);
+        var camera = CurrentCamera();
+        return target + camera.Right * (float)((at.X - camera.CenterU) / zoom) + camera.Up * (float)((camera.CenterV - at.Y) / zoom);
     }
 
     private void View_MouseLeave(object sender, MouseEventArgs e) => hover = null;
 
-    // Zoom about the cursor: the point under it stays in place.
+    // Zoom toward the cursor: the point under it stays in place.
     private void View_MouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (bitmap is null) return;
         double factor = e.Delta > 0 ? 1.2 : 1 / 1.2;
-        var m = PixelAt(e);
-        double cu = bitmap.PixelWidth / 2.0, cv = bitmap.PixelHeight / 2.0;
-        panX = m.X - cu - (m.X - cu - panX) * factor;
-        panY = m.Y - cv - (m.Y - cv - panY) * factor;
+        // Scale the whole view about the point under the cursor: in perspective the camera moves toward it, never past it.
+        var p = PointUnder(PixelAt(e));
+        target = p + (target - p) / (float)factor;
         zoom *= factor;
         interactingUntil = Environment.TickCount64 + 300;
     }

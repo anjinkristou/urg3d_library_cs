@@ -8,6 +8,10 @@ A managed C# library targeting **Hokuyo YVT-35LX-F0 and YVT-35LX-FK** sensors ov
 
 [Get started](docs/GETTING-STARTED.md) · [API guide](docs/API.md) · [Examples](samples/README.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Compatibility](docs/COMPATIBILITY.md)
 
+![PointCloudViewer sample showing a live 3D point cloud from a YVT-35LX-FK, colored by range, with IMU charts](docs/images/point-cloud-viewer.png)
+
+*The [PointCloudViewer sample](samples/README.md) at 20×10 interlace: about 535,000 points colored by range, with the IMU panel and the readout for the point under the cursor.*
+
 ## Project status
 
 This preview provides sensor identification, VSSP 2.1 initialization, range/intensity streaming with XYZ conversion, frame assembly, interlace control and auxiliary data. It has been tested on a YVT-35LX-FK running firmware 443 and protocol 2.1; YVT-35LX-F0 has not yet been tested. See [compatibility](docs/COMPATIBILITY.md) for what was tested.
