@@ -44,12 +44,14 @@ The sample prints the vendor, product, serial number, firmware and protocol. It 
 
 ## Use in your application
 
-From the parent directory containing `urg3d_library_cs`, create a console application and add a project reference:
+Create a console application and add the [Urg3d package](https://www.nuget.org/packages/Urg3d) from NuGet (a preview, hence `--prerelease`):
 
 ```powershell
 dotnet new console -n SensorApp -f net10.0
-dotnet add SensorApp/SensorApp.csproj reference urg3d_library_cs/src/Urg3d/Urg3d.csproj
+dotnet add SensorApp/SensorApp.csproj package Urg3d --prerelease
 ```
+
+To build against the source instead, run the same from the parent directory containing `urg3d_library_cs`, with `reference urg3d_library_cs/src/Urg3d/Urg3d.csproj` in place of `package Urg3d --prerelease`.
 
 Replace `SensorApp/Program.cs` with:
 
@@ -63,7 +65,7 @@ var info = await sensor.GetSensorInfoAsync(cancellation.Token);
 Console.WriteLine($"{info.Product} | Firmware {info.FirmwareVersion} | {info.ProtocolVersion}");
 ```
 
-Use your sensor's address before running. For exception handling, timeouts and UI integration, see the [API guide](docs/API.md). A [local NuGet package](docs/GETTING-STARTED.md#use-a-local-nuget-package) is also supported; no public NuGet release is available yet.
+Use your sensor's address before running. For exception handling, timeouts and UI integration, see the [API guide](docs/API.md). You can also build a [local NuGet package](docs/GETTING-STARTED.md#use-a-local-nuget-package) from the source.
 
 ## Documentation
 

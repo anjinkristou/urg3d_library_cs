@@ -70,7 +70,7 @@ Use the complete example in the [README](../README.md#use-in-your-application), 
 
 ## Use a local NuGet package
 
-There is no public NuGet release yet. From the repository root:
+Released versions are on [nuget.org](https://www.nuget.org/packages/Urg3d). To test a package built from the source, run from the repository root:
 
 ```powershell
 dotnet pack src/Urg3d -c Release -o artifacts/packages
