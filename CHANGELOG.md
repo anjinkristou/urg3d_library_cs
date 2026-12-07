@@ -1,0 +1,15 @@
+# Changelog
+
+Preview APIs may change between versions.
+
+## 0.1.0-alpha.1 (unreleased)
+
+Initial preview for YVT-35LX-F0 and YVT-35LX-FK sensors using VSSP 2.1.
+
+- Managed .NET 10 TCP client with a single receive loop, command/response routing, cancellation and timeouts.
+- Sensor identification (`VER`), readiness wait, and initialization with interlace and angle tables.
+- Distance and distance/intensity streaming with multiple echoes, polar angles and XYZ coordinates, delivered through a bounded queue that fails on overflow instead of dropping data.
+- Frame assembly with explicit completeness, interlace get/set, auxiliary gyro/acceleration/temperature data, raw commands and restart.
+- SensorInfo, StreamPoints, RecordCsv, Auxiliary and InterlaceFrames samples.
+- Automated tests, including a replay of YVT-35LX-FK recordings checked against the C++ reference library.
+- API, architecture, compatibility and troubleshooting documentation; packaged XML API documentation.

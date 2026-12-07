@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>0.1.0-alpha.1</Version>
+    <Description>Managed VSSP 2.1 client for Hokuyo YVT-35LX-F0 and YVT-35LX-FK sensors: identification, range/intensity streaming, XYZ conversion, frames, interlace and auxiliary data.</Description>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <PackageTags>hokuyo;lidar;vssp;yvt-35lx</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
+    <None Update="PACKAGE-README.md" Pack="true" PackagePath="/README.md" />
+    <None Include="../../THIRD-PARTY-NOTICES.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="Urg3d.Tests" />
+  </ItemGroup>
+</Project>
