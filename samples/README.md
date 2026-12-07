@@ -8,7 +8,7 @@
 | [StreamPoints](StreamPoints/Program.cs) | Stream range/intensity lines and auxiliary data, printing a summary | Yes, except `--help` |
 | [RecordCsv](RecordCsv/Program.cs) | Record every echo (XYZ, polar, intensity, timestamps) to a new CSV file | Yes, except `--help` |
 | [Auxiliary](Auxiliary/Program.cs) | Stream gyro, acceleration and temperature | Yes, except `--help` |
-| [PointCloudViewer](PointCloudViewer/MainWindow.xaml.cs) | WPF window: live 3D point cloud (drag to rotate, wheel to zoom), sensor information and interlace selection; restores the original interlace on disconnect | Yes; changes sensor settings while connected |
+| [PointCloudViewer](PointCloudViewer/MainWindow.xaml.cs) | WPF window: live 3D point cloud colored by range, height or intensity, live IMU charts, axes, 1 m grid and point coordinates under the cursor, sensor information and interlace selection; restores the original interlace on disconnect | Yes; changes sensor settings while connected |
 | [InterlaceFrames](InterlaceFrames/Program.cs) | Temporarily change interlace and read assembled frames; restores the original settings | Yes, except `--help`; changes sensor settings |
 
 Run samples from the repository root using the .NET 10 SDK, or from Visual Studio (see below). Most samples are console applications; PointCloudViewer is a Windows (WPF) application, so the solution builds on Windows only. Run any sample with `--help` for its arguments. Measurement samples wait for sensor warm-up, initialize calibration, and stop acquisition on exit or Ctrl+C. Exit codes: 0 success, 1 failure or no data, 2 invalid arguments, 130 cancelled.
@@ -29,5 +29,27 @@ Each sample has launch profiles in `Properties/launchSettings.json`. The default
 
 A sample started without valid arguments prints its usage and exits with code 2.
 
-PointCloudViewer takes no arguments: enter the sensor address in the window and click **Connect**. It reads on a background task and redraws about 15 times per second, keeping the latest points for each line so high interlace settings fill in progressively. Points are colored by range, from blue (near) to red (10 m and beyond).
+PointCloudViewer takes no arguments: enter the sensor address in the window and click **Connect**. It reads on a background task and redraws about 15 times per second, keeping the latest points for each line so high interlace settings fill in progressively. **Color by** selects the coloring, and the color bar below the view shows the current scale:
+
+- **Range:** blue (0 m) to red (10 m and beyond).
+- **Height:** blue to red, from the lowest to the highest point in the cloud.
+- **Intensity:** dark gray to white on a log scale between the 2nd and 99.5th percentile of the cloud. Intensity can span more than a decade, from dark materials to reflective targets, so the log scale keeps ordinary surfaces distinguishable while reflective targets stand out in white.
+
+Reading intensity:
+
+- It measures the near-infrared light returned to the sensor, not visible color, so a surface's appearance to the eye is only a rough guide.
+- It also depends on distance: on a YVT-35LX-FK, surfaces within about 2 m read noticeably higher than the same surface farther away. Compare materials at a similar range. For example, hover over a target and over the wall next to it.
+- Highly reflective material, such as reflective tape or sheeting, reads far above ordinary surfaces and is easy to spot.
+
+| Mouse | Action |
+| --- | --- |
+| Left-drag | Rotate the view |
+| Right- or middle-drag | Pan |
+| Wheel | Zoom toward the cursor |
+| Double-click | Reset the view |
+| Hover | Show the front-most point under the cursor: X, Y, Z, range, angles and intensity |
+
+The red, green and blue lines are the sensor's X, Y and Z axes (1 m long; X points to horizontal angle 0°, Z up, as in the upstream library). The grid has 1 m spacing on the sensor's XY plane.
+
+**IMU** (on by default) also streams the auxiliary data and shows a panel with the last 5 seconds of acceleration (g) and angular velocity (degrees per second), the tilt from upright and the IMU temperature. The IMU samples at 1 kHz and picks up vibration from the scanning head, so each plotted point averages one auxiliary packet. The panel uses the IMU's own axes, which differ from the point cloud's: on a YVT-35LX-FK standing upright, IMU Y reads about +1 g, so IMU Y points up. Tilt from upright is the angle between the measured acceleration and IMU +Y, so it is only meaningful while the sensor is still. Toggling **IMU** while connected restarts the stream.
 

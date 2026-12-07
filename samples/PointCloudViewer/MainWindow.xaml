@@ -11,13 +11,58 @@
       <TextBlock Text="Vertical" Foreground="White" VerticalAlignment="Center" />
       <ComboBox x:Name="Vertical" Width="50" Margin="6,0,12,0" />
       <Button x:Name="ApplyButton" Content="Apply interlace" Padding="12,2" IsEnabled="False" Click="Apply_Click" />
+      <TextBlock Text="Color by" Foreground="White" VerticalAlignment="Center" Margin="24,0,6,0" />
+      <ComboBox x:Name="ColorBy" Width="90" SelectedIndex="0">
+        <ComboBoxItem Content="Range" />
+        <ComboBoxItem Content="Height" />
+        <ComboBoxItem Content="Intensity" />
+      </ComboBox>
+      <CheckBox x:Name="ImuToggle" Content="IMU" IsChecked="True" Foreground="White" VerticalAlignment="Center" Margin="24,0,0,0" Click="Imu_Click" />
     </StackPanel>
     <TextBlock x:Name="Info" DockPanel.Dock="Top" Text="Not connected" Foreground="White" Margin="8,0,8,4" />
     <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Foreground="Orange" Margin="8,2" />
-    <TextBlock x:Name="Stats" DockPanel.Dock="Bottom" Foreground="Gray" Margin="8,2" Text="Drag to rotate, mouse wheel to zoom." />
-    <Border Background="Black" MouseLeftButtonDown="View_MouseDown" MouseMove="View_MouseMove"
-            MouseLeftButtonUp="View_MouseUp" MouseWheel="View_MouseWheel">
-      <Image x:Name="View" Stretch="Uniform" />
-    </Border>
+    <TextBlock x:Name="Help" DockPanel.Dock="Bottom" Foreground="Gray" Margin="8,2"
+               Text="Left-drag: rotate   |   Right- or middle-drag: pan   |   Wheel: zoom at cursor   |   Double-click: reset view   |   Grid: 1 m on the sensor XY plane" />
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="8,2">
+      <TextBlock Text="Color:" Foreground="Gray" VerticalAlignment="Center" />
+      <TextBlock x:Name="LegendLow" Foreground="White" VerticalAlignment="Center" Margin="6,0" />
+      <Rectangle x:Name="Legend" Width="200" Height="10" VerticalAlignment="Center" />
+      <TextBlock x:Name="LegendHigh" Foreground="White" VerticalAlignment="Center" Margin="6,0" />
+      <TextBlock x:Name="LegendNote" Foreground="Gray" VerticalAlignment="Center" Margin="0,0,24,0" />
+      <TextBlock x:Name="Stats" Foreground="Gray" VerticalAlignment="Center" />
+    </StackPanel>
+    <TextBlock x:Name="Pointer" DockPanel.Dock="Bottom" Foreground="White" Margin="8,2" FontFamily="Consolas" />
+    <Grid x:Name="Viewport" Background="Black" ClipToBounds="True" SizeChanged="View_SizeChanged"
+          MouseDown="View_MouseDown" MouseMove="View_MouseMove" MouseUp="View_MouseUp"
+          MouseLeave="View_MouseLeave" MouseWheel="View_MouseWheel">
+      <Image x:Name="View" Stretch="Fill" />
+      <Canvas IsHitTestVisible="False">
+        <TextBlock x:Name="LabelX" Text="X" Foreground="#FF5050" FontWeight="Bold" />
+        <TextBlock x:Name="LabelY" Text="Y" Foreground="#50FF50" FontWeight="Bold" />
+        <TextBlock x:Name="LabelZ" Text="Z" Foreground="#5080FF" FontWeight="Bold" />
+      </Canvas>
+      <Border x:Name="ImuPanel" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="8" Padding="8"
+              Background="#D0101010" BorderBrush="#404040" BorderThickness="1" IsHitTestVisible="False">
+        <StackPanel Width="460">
+          <TextBlock x:Name="AccelText" Foreground="White" FontFamily="Consolas" FontSize="11" />
+          <Canvas Width="460" Height="70" Margin="0,2,0,6" Background="#18FFFFFF">
+            <Line X2="460" Y1="35" Y2="35" Stroke="#505050" />
+            <Polyline x:Name="AccelX" Stroke="#FF5050" />
+            <Polyline x:Name="AccelY" Stroke="#50FF50" />
+            <Polyline x:Name="AccelZ" Stroke="#5080FF" />
+          </Canvas>
+          <TextBlock x:Name="GyroText" Foreground="White" FontFamily="Consolas" FontSize="11" />
+          <Canvas Width="460" Height="70" Margin="0,2,0,6" Background="#18FFFFFF">
+            <Line X2="460" Y1="35" Y2="35" Stroke="#505050" />
+            <Polyline x:Name="GyroX" Stroke="#FF5050" />
+            <Polyline x:Name="GyroY" Stroke="#50FF50" />
+            <Polyline x:Name="GyroZ" Stroke="#5080FF" />
+          </Canvas>
+          <TextBlock x:Name="ImuText" Foreground="White" FontFamily="Consolas" FontSize="11" />
+          <TextBlock Foreground="Gray" FontSize="10" TextWrapping="Wrap" Margin="0,4,0,0"
+                     Text="Last 5 s. Axes are the IMU's own, not the point cloud's: Y points up when the sensor stands upright. Each point averages one auxiliary packet." />
+        </StackPanel>
+      </Border>
+    </Grid>
   </DockPanel>
 </Window>
