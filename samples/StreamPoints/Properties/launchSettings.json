@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "StreamPoints": {
+      "commandName": "Project",
+      "commandLineArgs": "192.168.0.10 5"
+    },
+    "StreamPoints (help)": {
+      "commandName": "Project",
+      "commandLineArgs": "--help"
+    }
+  }
+}

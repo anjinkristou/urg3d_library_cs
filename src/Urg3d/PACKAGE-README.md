@@ -27,4 +27,4 @@ await foreach (var line in sensor.ReadLinesAsync(cancellation.Token))
 
 Replace the address with your sensor's configured IP. The default port is 10940. Connecting and the information query do not start scanning or change settings. Ending enumeration, cancelling or disposing stops acquisition. The operation timeout defaults to five seconds. A failed or cancelled command closes the connection; reconnect explicitly before retrying. Use await using to close the connection reliably.
 
-The source distribution includes SensorInfo, StreamPoints, RecordCsv, Auxiliary and InterlaceFrames samples, an API guide, troubleshooting and compatibility documentation. XML documentation is included for IntelliSense. Retain the included LICENSE and THIRD-PARTY-NOTICES.md when redistributing.
+The source distribution includes SensorInfo, StreamPoints, RecordCsv, Auxiliary, InterlaceFrames and PointCloudViewer (WPF) samples, an API guide, troubleshooting and compatibility documentation. XML documentation is included for IntelliSense. Retain the included LICENSE and THIRD-PARTY-NOTICES.md when redistributing.

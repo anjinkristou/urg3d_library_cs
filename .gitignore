@@ -7,3 +7,4 @@ artifacts/
 *.user
 Backup/
 UpgradeLog*.htm
+scan-*.csv

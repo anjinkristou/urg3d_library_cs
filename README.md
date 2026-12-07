@@ -19,6 +19,7 @@ This preview provides sensor identification, VSSP 2.1 initialization, range/inte
 | Frame assembly and interlace settings | Implemented |
 | Auxiliary gyro, acceleration and temperature | Implemented; values not yet compared with the reference library |
 | CSV recording | Sample (`samples/RecordCsv`) |
+| Live 3D point-cloud view | Sample (`samples/PointCloudViewer`, WPF) |
 
 The library has no native DLL dependency and no runtime NuGet dependencies. It can be referenced from a .NET 10 console, WPF or WinForms application.
 

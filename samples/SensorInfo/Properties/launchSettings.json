@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "SensorInfo": {
+      "commandName": "Project",
+      "commandLineArgs": "192.168.0.10"
+    },
+    "SensorInfo (help)": {
+      "commandName": "Project",
+      "commandLineArgs": "--help"
+    }
+  }
+}

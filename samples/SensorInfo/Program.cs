@@ -15,6 +15,7 @@ if (args.Length is < 1 or > 2 || string.IsNullOrWhiteSpace(args[0]) || args[0].S
     (args.Length == 2 && (!int.TryParse(args[1], out port) || port is < 1 or > 65535)))
 {
     Console.Error.WriteLine("Usage: SensorInfo <host> [port=10940]");
+    Console.Error.WriteLine("Run with --help for details. In Visual Studio, set the sensor address in the launch profile.");
     return 2;
 }
 using var cancellation = new CancellationTokenSource();

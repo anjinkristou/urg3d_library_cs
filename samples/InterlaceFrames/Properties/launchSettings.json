@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "InterlaceFrames": {
+      "commandName": "Project",
+      "commandLineArgs": "192.168.0.10 2 2 3"
+    },
+    "InterlaceFrames (help)": {
+      "commandName": "Project",
+      "commandLineArgs": "--help"
+    }
+  }
+}

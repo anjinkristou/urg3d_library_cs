@@ -1,0 +1,23 @@
+<Window x:Class="PointCloudViewer.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="URG3D Point Cloud Viewer" Width="1100" Height="820" Background="Black">
+  <DockPanel>
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="8">
+      <TextBox x:Name="Host" Text="192.168.0.10" Width="120" VerticalContentAlignment="Center" />
+      <Button x:Name="ConnectButton" Content="Connect" Padding="12,2" Margin="6,0,24,0" Click="Connect_Click" />
+      <TextBlock Text="Horizontal" Foreground="White" VerticalAlignment="Center" />
+      <ComboBox x:Name="Horizontal" Width="50" Margin="6,0,12,0" />
+      <TextBlock Text="Vertical" Foreground="White" VerticalAlignment="Center" />
+      <ComboBox x:Name="Vertical" Width="50" Margin="6,0,12,0" />
+      <Button x:Name="ApplyButton" Content="Apply interlace" Padding="12,2" IsEnabled="False" Click="Apply_Click" />
+    </StackPanel>
+    <TextBlock x:Name="Info" DockPanel.Dock="Top" Text="Not connected" Foreground="White" Margin="8,0,8,4" />
+    <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Foreground="Orange" Margin="8,2" />
+    <TextBlock x:Name="Stats" DockPanel.Dock="Bottom" Foreground="Gray" Margin="8,2" Text="Drag to rotate, mouse wheel to zoom." />
+    <Border Background="Black" MouseLeftButtonDown="View_MouseDown" MouseMove="View_MouseMove"
+            MouseLeftButtonUp="View_MouseUp" MouseWheel="View_MouseWheel">
+      <Image x:Name="View" Stretch="Uniform" />
+    </Border>
+  </DockPanel>
+</Window>

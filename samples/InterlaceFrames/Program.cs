@@ -11,7 +11,12 @@ int frames = 3, port = 10940;
 if (args.Length is < 3 or > 5 || !int.TryParse(args[1], out int h) || h is < 1 or > 20 ||
     !int.TryParse(args[2], out int v) || v is < 1 or > 10 ||
     (args.Length > 3 && (!int.TryParse(args[3], out frames) || frames is < 1 or > 100)) ||
-    (args.Length > 4 && (!int.TryParse(args[4], out port) || port is < 1 or > 65535))) return 2;
+    (args.Length > 4 && (!int.TryParse(args[4], out port) || port is < 1 or > 65535)))
+{
+    Console.Error.WriteLine("Usage: InterlaceFrames <host> <horizontal 1..20> <vertical 1..10> [frames=3] [port=10940]");
+    Console.Error.WriteLine("Run with --help for details. In Visual Studio, set the sensor address in the launch profile.");
+    return 2;
+}
 using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(5));
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancellation.Cancel(); };
 try
