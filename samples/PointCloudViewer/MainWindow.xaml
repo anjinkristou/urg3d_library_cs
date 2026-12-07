@@ -22,7 +22,7 @@
     <TextBlock x:Name="Info" DockPanel.Dock="Top" Text="Not connected" Foreground="White" Margin="8,0,8,4" />
     <TextBlock x:Name="Status" DockPanel.Dock="Bottom" Foreground="Orange" Margin="8,2" />
     <TextBlock x:Name="Help" DockPanel.Dock="Bottom" Foreground="Gray" Margin="8,2"
-               Text="Left-drag: rotate   |   Right- or middle-drag: pan   |   Wheel: zoom at cursor   |   Double-click: reset view   |   Grid: 1 m on the sensor XY plane" />
+               Text="Left-drag: rotate around the point under the cursor   |   Right- or middle-drag: pan   |   Wheel: zoom at cursor   |   Double-click: reset view" />
     <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Margin="8,2">
       <TextBlock Text="Color:" Foreground="Gray" VerticalAlignment="Center" />
       <TextBlock x:Name="LegendLow" Foreground="White" VerticalAlignment="Center" Margin="6,0" />
@@ -30,12 +30,14 @@
       <TextBlock x:Name="LegendHigh" Foreground="White" VerticalAlignment="Center" Margin="6,0" />
       <TextBlock x:Name="LegendNote" Foreground="Gray" VerticalAlignment="Center" Margin="0,0,24,0" />
       <TextBlock x:Name="Stats" Foreground="Gray" VerticalAlignment="Center" />
+      <TextBlock x:Name="GridInfo" Foreground="Gray" VerticalAlignment="Center" Margin="24,0,0,0" />
     </StackPanel>
     <TextBlock x:Name="Pointer" DockPanel.Dock="Bottom" Foreground="White" Margin="8,2" FontFamily="Consolas" />
     <Grid x:Name="Viewport" Background="Black" ClipToBounds="True" SizeChanged="View_SizeChanged"
           MouseDown="View_MouseDown" MouseMove="View_MouseMove" MouseUp="View_MouseUp"
           MouseLeave="View_MouseLeave" MouseWheel="View_MouseWheel">
       <Image x:Name="View" Stretch="Fill" />
+      <Canvas x:Name="GridLabels" IsHitTestVisible="False" />
       <Canvas IsHitTestVisible="False">
         <TextBlock x:Name="LabelX" Text="X" Foreground="#FF5050" FontWeight="Bold" />
         <TextBlock x:Name="LabelY" Text="Y" Foreground="#50FF50" FontWeight="Bold" />

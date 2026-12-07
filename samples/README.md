@@ -29,7 +29,7 @@ Each sample has launch profiles in `Properties/launchSettings.json`. The default
 
 A sample started without valid arguments prints its usage and exits with code 2.
 
-PointCloudViewer takes no arguments: enter the sensor address in the window and click **Connect**. It reads on a background task and redraws about 15 times per second, keeping the latest points for each line so high interlace settings fill in progressively. **Color by** selects the coloring, and the color bar below the view shows the current scale:
+PointCloudViewer takes no arguments: enter the sensor address in the window and click **Connect**. It reads on a background task and keeps the latest points for each line, so high interlace settings fill in progressively. It redraws up to 30 times per second, and on every display frame while you rotate, pan or zoom. With very dense clouds (more than about 150,000 points, for example 20×10 interlace) it draws an evenly spread subset while you navigate and the full cloud when you stop. The status bar shows the point count, received lines per second and redraws per second. **Color by** selects the coloring, and the color bar below the view shows the current scale:
 
 - **Range:** blue (0 m) to red (10 m and beyond).
 - **Height:** blue to red, from the lowest to the highest point in the cloud.
@@ -43,13 +43,13 @@ Reading intensity:
 
 | Mouse | Action |
 | --- | --- |
-| Left-drag | Rotate the view |
+| Left-drag | Rotate around the point under the cursor (over empty space, around the spot under the cursor on the plane through the sensor that faces you); the pivot stays in place and is marked in yellow; dragging across the full view width turns half a revolution |
 | Right- or middle-drag | Pan |
 | Wheel | Zoom toward the cursor |
 | Double-click | Reset the view |
 | Hover | Show the front-most point under the cursor: X, Y, Z, range, angles and intensity |
 
-The red, green and blue lines are the sensor's X, Y and Z axes (1 m long; X points to horizontal angle 0°, Z up, as in the upstream library). The grid has 1 m spacing on the sensor's XY plane.
+The red, green and blue lines are the sensor's X, Y and Z axes (1 m long; X points to horizontal angle 0°, Z up, as in the upstream library). The grid lies on the sensor's XY plane and covers ±35 m around the sensor. Its spacing follows the zoom in 1-2-5 steps from 0.1 m to 10 m, with brighter lines every power of ten (for example 1 m lines with brighter lines every 10 m), and the status bar shows the current spacing. Lines that the view tilt packs tightly fade out instead of filling the view. Distance labels along the X and Y axes are spaced so they never overlap.
 
 **IMU** (on by default) also streams the auxiliary data and shows a panel with the last 5 seconds of acceleration (g) and angular velocity (degrees per second), the tilt from upright and the IMU temperature. The IMU samples at 1 kHz and picks up vibration from the scanning head, so each plotted point averages one auxiliary packet. The panel uses the IMU's own axes, which differ from the point cloud's: on a YVT-35LX-FK standing upright, IMU Y reads about +1 g, so IMU Y points up. Tilt from upright is the angle between the measured acceleration and IMU +Y, so it is only meaningful while the sensor is still. Toggling **IMU** while connected restarts the stream.
 
