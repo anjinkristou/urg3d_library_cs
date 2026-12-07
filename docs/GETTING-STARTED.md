@@ -76,7 +76,7 @@ Released versions are on [nuget.org](https://www.nuget.org/packages/Urg3d). To t
 dotnet pack src/Urg3d -c Release -o artifacts/packages
 $packageSource = (Resolve-Path artifacts/packages).Path
 dotnet new console -n PackageExample -o artifacts/PackageExample -f net10.0
-dotnet add artifacts/PackageExample/PackageExample.csproj package Urg3d --version 0.1.0-alpha.1 --source $packageSource
+dotnet add artifacts/PackageExample/PackageExample.csproj package Urg3d --version 0.1.0 --source $packageSource
 ```
 
 The package contains the managed library, IntelliSense XML documentation, license and upstream notices. Use an exact preview version when reproducing results. Public API compatibility may change during the preview period.

@@ -1,8 +1,10 @@
 # Changelog
 
-Preview APIs may change between versions.
+Until 1.0, the API may change between minor versions.
 
-## Unreleased
+## 0.1.0 (2026-12-07)
+
+First release. Changes since 0.1.0-alpha.1:
 
 - A stream timeout closes the connection, like a command timeout, so stopping no longer waits on the silent link and the original `TimeoutException` is no longer replaced by a second one.
 - After the connection has closed, calls throw "The sensor session has closed; reconnect before retrying." with the original failure as the inner exception, instead of "Connect to the sensor first."

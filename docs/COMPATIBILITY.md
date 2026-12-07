@@ -34,4 +34,4 @@ Not yet tested: YVT-35LX-F0, other firmware revisions, comparison of auxiliary v
 
 ## Release policy
 
-`0.1.0-alpha.1` is a preview version. Preview APIs may change. Before upgrading, review the [changelog](../CHANGELOG.md), pin the package version and recheck your application with your sensor.
+Until 1.0, the API may change between minor versions. Before upgrading, review the [changelog](../CHANGELOG.md), pin the package version and recheck your application with your sensor.

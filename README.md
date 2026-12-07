@@ -48,14 +48,14 @@ The sample prints the vendor, product, serial number, firmware and protocol. It 
 
 ## Use in your application
 
-Create a console application and add the [Urg3d package](https://www.nuget.org/packages/Urg3d) from NuGet (a preview, hence `--prerelease`):
+Create a console application and add the [Urg3d package](https://www.nuget.org/packages/Urg3d) from NuGet:
 
 ```powershell
 dotnet new console -n SensorApp -f net10.0
-dotnet add SensorApp/SensorApp.csproj package Urg3d --prerelease
+dotnet add SensorApp/SensorApp.csproj package Urg3d
 ```
 
-To build against the source instead, run the same from the parent directory containing `urg3d_library_cs`, with `reference urg3d_library_cs/src/Urg3d/Urg3d.csproj` in place of `package Urg3d --prerelease`.
+To build against the source instead, run the same from the parent directory containing `urg3d_library_cs`, with `reference urg3d_library_cs/src/Urg3d/Urg3d.csproj` in place of `package Urg3d`.
 
 Replace `SensorApp/Program.cs` with:
 
