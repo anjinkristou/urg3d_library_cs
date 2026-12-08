@@ -1,0 +1,12 @@
+{
+  "profiles": {
+    "ExportPointCloud": {
+      "commandName": "Project",
+      "commandLineArgs": "192.168.0.10 2 2 scan-2x2.ply scan-2x2.pcd"
+    },
+    "ExportPointCloud (help)": {
+      "commandName": "Project",
+      "commandLineArgs": "--help"
+    }
+  }
+}

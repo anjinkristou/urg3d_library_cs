@@ -86,4 +86,5 @@ await sensor.SetInterlaceAsync(original.Horizontal, original.Vertical);
 ## Try it yourself
 
 - **With a sensor:** run the viewer (`dotnet run --project samples/PointCloudViewer -c Release`), connect, choose **Horizontal** and **Vertical**, and click **Apply interlace**. Or read assembled frames from the command line: `dotnet run --project samples/InterlaceFrames -c Release -- 192.168.0.10 10 5 3`.
+- **In your own tools:** [download the point clouds](SAMPLE-DATA.md) of this room at five settings, as PLY and PCD, for CloudCompare, Open3D or PCL.
 - **Without a sensor:** the [demo recording](TRY-WITHOUT-A-SENSOR.md) contains 1×1 and 2×2 data, so you can switch between those two settings in the viewer.

@@ -2,6 +2,11 @@
 
 Until 1.0, the API may change between minor versions.
 
+## Unreleased
+
+- ExportPointCloud sample: captures one complete frame at a chosen interlace and writes binary PLY and PCD with intensity, echo, range and a color by range.
+- [Sample point clouds](docs/SAMPLE-DATA.md) from a YVT-35LX-FK at five interlace settings, from 1×1 to 20×10, as PLY and PCD.
+
 ## 0.2.0 (2026-12-08)
 
 - Recording and replay of sensor sessions, selected by the address passed to `ConnectAsync`: `192.168.0.10?record=D:\runs` records a live session, and `file:D:\runs\site-a.urg3d`, optionally with `?pace=fast` and `&loop=true`, replays it through the same client methods. See the [API guide](docs/API.md#recording-and-replay).

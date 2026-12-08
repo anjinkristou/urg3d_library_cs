@@ -8,6 +8,8 @@
       href: docs/TRY-WITHOUT-A-SENSOR.md
     - name: Point density and interlace
       href: docs/INTERLACE.md
+    - name: Sample point clouds
+      href: docs/SAMPLE-DATA.md
     - name: Examples
       href: samples/README.md
     - name: SensorInfo sample

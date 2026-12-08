@@ -6,6 +6,7 @@
     <Project Path="samples/RecordCsv/RecordCsv.csproj" />
     <Project Path="samples/Auxiliary/Auxiliary.csproj" />
     <Project Path="samples/InterlaceFrames/InterlaceFrames.csproj" />
+    <Project Path="samples/ExportPointCloud/ExportPointCloud.csproj" />
     <Project Path="samples/PointCloudViewer/PointCloudViewer.csproj" />
   </Folder>
   <Folder Name="/tests/"><Project Path="tests/Urg3d.Tests/Urg3d.Tests.csproj" /></Folder>

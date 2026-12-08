@@ -9,6 +9,7 @@
 | [RecordCsv](https://github.com/anjinkristou/urg3d_library_cs/blob/main/samples/RecordCsv/Program.cs) | Record every echo (XYZ, polar, intensity, timestamps) to a new CSV file | Yes, except `--help` |
 | [Auxiliary](https://github.com/anjinkristou/urg3d_library_cs/blob/main/samples/Auxiliary/Program.cs) | Stream gyro, acceleration and temperature | Yes, except `--help` |
 | [PointCloudViewer](https://github.com/anjinkristou/urg3d_library_cs/blob/main/samples/PointCloudViewer/MainWindow.xaml.cs) | WPF window: live 3D point cloud in perspective or orthographic view, colored by range, height or intensity, live IMU charts, axes, adaptive grid and point coordinates under the cursor, sensor information and interlace selection; restores the original interlace on disconnect | Yes; changes sensor settings while connected |
+| [ExportPointCloud](https://github.com/anjinkristou/urg3d_library_cs/blob/main/samples/ExportPointCloud/Program.cs) | Capture one complete frame at a chosen interlace and save it as PLY or PCD for CloudCompare, MeshLab, Open3D or PCL ([sample files](../docs/SAMPLE-DATA.md)) | Yes, except `--help`; changes sensor settings while capturing |
 | [InterlaceFrames](https://github.com/anjinkristou/urg3d_library_cs/blob/main/samples/InterlaceFrames/Program.cs) | Temporarily change interlace and read assembled frames of range and intensity; restores the original settings ([what interlace does](../docs/INTERLACE.md)) | Yes, except `--help`; changes sensor settings |
 
 Run samples from the repository root using the .NET 10 SDK, or from Visual Studio (see below). Most samples are console applications; PointCloudViewer is a Windows (WPF) application, so the solution builds on Windows only. Run any sample with `--help` for its arguments. Measurement samples wait for sensor warm-up, initialize calibration, and stop acquisition on exit or Ctrl+C. Exit codes: 0 success, 1 failure or no data, 2 invalid arguments, 130 cancelled.
@@ -25,6 +26,7 @@ Each sample has launch profiles in `Properties/launchSettings.json`. The default
 | StreamPoints | `192.168.0.10 5` (stream for 5 seconds) |
 | RecordCsv | `192.168.0.10 . 5` (writes `scan-<date>-<time>.csv` to the working directory: the output folder in Visual Studio, the current directory with `dotnet run`) |
 | Auxiliary | `192.168.0.10 5` |
+| ExportPointCloud | `192.168.0.10 2 2 scan-2x2.ply scan-2x2.pcd` (captures one 2×2 frame, restores the original settings) |
 | InterlaceFrames | `192.168.0.10 2 2 3` (temporarily sets 2×2 interlace, reads 3 frames, restores the original settings) |
 
 A sample started without valid arguments prints its usage and exits with code 2.

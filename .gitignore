@@ -12,3 +12,5 @@ scan-*.csv
 !samples/recordings/demo.urg3d
 _site/
 /api/
+scan-*.ply
+scan-*.pcd

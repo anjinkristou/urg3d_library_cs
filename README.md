@@ -10,7 +10,7 @@ A managed C# library for the **Hokuyo YVT-35LX-F0 and YVT-35LX-FK** 3D scanning 
 
 **.NET 10 LTS · Windows x64 · BSD-2-Clause · Development preview**
 
-[Get started](docs/GETTING-STARTED.md) · [Try without a sensor](docs/TRY-WITHOUT-A-SENSOR.md) · [Interlace](docs/INTERLACE.md) · [API guide](docs/API.md) · [Examples](samples/README.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Documentation site](https://anjinkristou.github.io/urg3d_library_cs/)
+[Get started](docs/GETTING-STARTED.md) · [Try without a sensor](docs/TRY-WITHOUT-A-SENSOR.md) · [Interlace](docs/INTERLACE.md) · [Sample point clouds](docs/SAMPLE-DATA.md) · [API guide](docs/API.md) · [Examples](samples/README.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) · [Documentation site](https://anjinkristou.github.io/urg3d_library_cs/)
 
 ![The same room scanned by a YVT-35LX-FK at six interlace settings, from 2,700 to 536,000 points per frame](docs/images/interlace.gif)
 
@@ -27,6 +27,7 @@ A managed C# library for the **Hokuyo YVT-35LX-F0 and YVT-35LX-FK** 3D scanning 
   | 5 × 5 | about 67,000 | 1.3 s |
   | 20 × 10 | about 536,000 | 10 s |
 
+- **PLY and PCD export.** Save frames for CloudCompare, Open3D or PCL; [sample point clouds](docs/SAMPLE-DATA.md) from 2,700 to 532,000 points are ready to download.
 - **Record and replay.** Add `?record=` to the sensor address to record a session; replay it with a `file:` address. Your application's code does not change.
 - **IMU.** Gyro, acceleration and temperature at 1,000 samples per second.
 - **Plain .NET.** Async API with cancellation and timeouts, sensor errors as exceptions, no native DLLs and no runtime package dependencies.
@@ -148,6 +149,7 @@ The guides are also published as a [documentation site](https://anjinkristou.git
 | Connect my first sensor | [Getting started](docs/GETTING-STARTED.md) |
 | Try the library before my sensor is installed | [Try it without a sensor](docs/TRY-WITHOUT-A-SENSOR.md) |
 | Choose between point density and refresh rate | [Point density and interlace](docs/INTERLACE.md) |
+| Inspect real data in CloudCompare, Open3D or PCL | [Sample point clouds](docs/SAMPLE-DATA.md) |
 | Understand the public API | [API guide](docs/API.md) |
 | Look up a type or member | [API reference](https://anjinkristou.github.io/urg3d_library_cs/api/Urg3d.html) |
 | Find tested configurations | [Compatibility](docs/COMPATIBILITY.md) |
