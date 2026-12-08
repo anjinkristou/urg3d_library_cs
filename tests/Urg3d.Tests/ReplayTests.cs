@@ -310,9 +310,13 @@ public sealed class ReplayTests : IDisposable
         await client.InitializeAsync(deadline.Token);
         File.WriteAllText(path, "replaced by something that is not a recording");
         await client.StartAsync(cancellationToken: deadline.Token);
+        await Task.Delay(500);
+        // The session failed before reading began, so reading reports the closed session with the real error as its cause.
         var watch = Stopwatch.StartNew();
-        await Assert.ThrowsAsync<Urg3dProtocolException>(async () => { await foreach (var line in client.ReadLinesAsync(deadline.Token)) { } });
+        Exception? error = await Assert.ThrowsAnyAsync<Exception>(async () => { await foreach (var line in client.ReadLinesAsync(deadline.Token)) { } });
         Assert.InRange(watch.ElapsedMilliseconds, 0, 2000);
+        while (error is not null and not Urg3dProtocolException) error = error.InnerException;
+        Assert.Equal("Not a URG3D recording.", error?.Message);
     }
 
     [Fact]
