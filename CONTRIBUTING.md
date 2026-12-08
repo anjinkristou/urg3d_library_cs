@@ -30,7 +30,7 @@ dotnet tool restore
 dotnet docfx docfx.json --serve
 ```
 
-Then open `http://localhost:8080/README.html`. The workflow builds with `--warningsAsErrors`, so fix any broken link it reports. Link to source files with absolute GitHub URLs: the site includes only the Markdown pages.
+Then open `http://localhost:8080`. The workflow builds with `--warningsAsErrors`, so fix any broken link it reports. Link to source files with absolute GitHub URLs: the site includes only the Markdown pages.
 
 ## Release
 

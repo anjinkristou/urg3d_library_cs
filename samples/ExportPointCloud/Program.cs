@@ -1,4 +1,5 @@
 using Urg3d;
+using Urg3d.Models;
 
 const string Usage = "Usage: ExportPointCloud <host> <horizontal 1-20> <vertical 1-10> <new-output.ply | new-output.pcd>...";
 if (args.Length == 1 && args[0] is "--help" or "-h")
@@ -31,7 +32,7 @@ try
     await sensor.WaitUntilReadyAsync(cancellationToken: cancellation.Token);
     await sensor.InitializeAsync(cancellation.Token);
     var original = await sensor.GetInterlaceAsync(cancellation.Token);
-    Urg3d.Models.MeasurementFrame? frame = null;
+    MeasurementFrame? frame = null;
     try
     {
         await sensor.SetInterlaceAsync(h, v, cancellation.Token);
@@ -54,8 +55,8 @@ try
     string comment = $"{info.Product} firmware {info.FirmwareVersion}, interlace {h}x{v}, frame {frame.FrameNumber}, {frame.Lines.Count} lines, captured {DateTime.Now:yyyy-MM-dd HH:mm}";
     foreach (string output in args[3..])
     {
-        PointCloudWriter.Write(output, frame, comment);
-        Console.WriteLine($"Wrote {frame.Lines.Sum(l => l.Points.Count(p => p.RangeM > 0))} points to {Path.GetFullPath(output)}.");
+        int points = PointCloudWriter.Write(output, frame, comment);
+        Console.WriteLine($"Wrote {points} points to {Path.GetFullPath(output)}.");
     }
     return 0;
 }

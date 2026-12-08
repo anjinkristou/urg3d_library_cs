@@ -17,6 +17,13 @@ public sealed class ReplayTests : IDisposable
         Directory.Delete(folder, true);
     }
 
+    /// <summary>The exception itself or the first of its inner exceptions of type T: a session that failed before the call reports it as the cause.</summary>
+    private static T Cause<T>(Exception? error) where T : Exception
+    {
+        while (error is not null and not T) error = error.InnerException;
+        return Assert.IsType<T>(error);
+    }
+
     /// <summary>Runs a session against the fixture sensor while recording it, and returns the recording's path.</summary>
     private async Task<string> Record(Func<Urg3dClient, CancellationToken, Task> session, int notReadyPolls = 0, int lineDelayMs = 0)
     {
@@ -310,13 +317,11 @@ public sealed class ReplayTests : IDisposable
         await client.InitializeAsync(deadline.Token);
         File.WriteAllText(path, "replaced by something that is not a recording");
         await client.StartAsync(cancellationToken: deadline.Token);
-        await Task.Delay(500);
-        // The session failed before reading began, so reading reports the closed session with the real error as its cause.
+        // Depending on timing the error ends the stream, or has already closed the session when reading begins.
         var watch = Stopwatch.StartNew();
-        Exception? error = await Assert.ThrowsAnyAsync<Exception>(async () => { await foreach (var line in client.ReadLinesAsync(deadline.Token)) { } });
+        var error = await Assert.ThrowsAnyAsync<Exception>(async () => { await foreach (var line in client.ReadLinesAsync(deadline.Token)) { } });
         Assert.InRange(watch.ElapsedMilliseconds, 0, 2000);
-        while (error is not null and not Urg3dProtocolException) error = error.InnerException;
-        Assert.Equal("Not a URG3D recording.", error?.Message);
+        Assert.Equal("Not a URG3D recording.", Cause<Urg3dProtocolException>(error).Message);
     }
 
     [Fact]
@@ -461,9 +466,8 @@ public sealed class ReplayTests : IDisposable
         await client.InitializeAsync(deadline.Token);
         await client.StartAsync(cancellationToken: deadline.Token);
         // Depending on timing the error ends the stream, or has already closed the session when reading begins.
-        Exception? error = await Assert.ThrowsAnyAsync<Exception>(async () => { await foreach (var item in client.ReadDataAsync(deadline.Token)) { } });
-        while (error is not null and not Urg3dSensorException) error = error.InnerException;
-        Assert.Equal("101", Assert.IsType<Urg3dSensorException>(error).Status);
+        var error = await Assert.ThrowsAnyAsync<Exception>(async () => { await foreach (var item in client.ReadDataAsync(deadline.Token)) { } });
+        Assert.Equal("101", Cause<Urg3dSensorException>(error).Status);
     }
 
     [Fact]

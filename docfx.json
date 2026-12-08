@@ -11,7 +11,7 @@
     "content": [
       {
         "files": [
-          "toc.yml", "api/**.yml", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SUPPORT.md", "THIRD-PARTY-NOTICES.md",
+          "toc.yml", "index.md", "api/**.yml", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SUPPORT.md", "THIRD-PARTY-NOTICES.md",
           "docs/*.md", "samples/README.md", "samples/SensorInfo/README.md"
         ]
       }

@@ -28,19 +28,19 @@ public sealed class PointCloudWriterTests
     }
 
     [Theory]
-    [InlineData("ply", 24, "end_header")]
-    [InlineData("pcd", 25, "DATA binary")]
-    public async Task WritesEveryPointWithAHeaderThatDescribesTheData(string format, int recordSize, string lastHeaderLine)
+    [InlineData("ply", 24, "element vertex ", "end_header")]
+    [InlineData("pcd", 25, "POINTS ", "DATA binary")]
+    public async Task WritesEveryPointWithAHeaderThatDescribesTheData(string format, int recordSize, string countLine, string lastHeaderLine)
     {
         var frame = await DemoFrame();
         var points = frame.Lines.SelectMany(l => l.Points).ToList();
         using var stream = new MemoryStream();
-        if (format == "ply") PointCloudWriter.WritePly(stream, frame, "test");
-        else PointCloudWriter.WritePcd(stream, frame, "test");
+        int written = format == "ply" ? PointCloudWriter.WritePly(stream, frame, "test") : PointCloudWriter.WritePcd(stream, frame, "test");
 
         var (header, data) = Split(stream.ToArray(), lastHeaderLine);
         Assert.Equal(10874, points.Count);
-        Assert.Contains(format == "ply" ? $"element vertex {points.Count}\n" : $"POINTS {points.Count}\n", header);
+        Assert.Equal(points.Count, written);
+        Assert.Contains($"{countLine}{points.Count}\n", header);
         Assert.DoesNotContain("\r", header);
         Assert.Equal(points.Count * recordSize, data.Length);
         var last = points[^1];

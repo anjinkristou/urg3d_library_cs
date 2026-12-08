@@ -9,16 +9,16 @@ internal static class PointCloudWriter
     // Range colors: blue (0 m) through green to red (10 m and beyond), as in the PointCloudViewer sample.
     private const double ColorRangeM = 10;
 
-    internal static void Write(string path, MeasurementFrame frame, string comment)
+    /// <summary>Writes PLY or PCD by the file's extension and returns the number of points written.</summary>
+    internal static int Write(string path, MeasurementFrame frame, string comment)
     {
         using var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
-        if (Path.GetExtension(path).Equals(".ply", StringComparison.OrdinalIgnoreCase)) WritePly(file, frame, comment);
-        else WritePcd(file, frame, comment);
+        return Path.GetExtension(path).ToLowerInvariant() is ".ply" ? WritePly(file, frame, comment) : WritePcd(file, frame, comment);
     }
 
     internal static bool IsSupported(string path) => Path.GetExtension(path).ToLowerInvariant() is ".ply" or ".pcd";
 
-    internal static void WritePly(Stream stream, MeasurementFrame frame, string comment)
+    internal static int WritePly(Stream stream, MeasurementFrame frame, string comment)
     {
         var points = Points(frame);
         Header(stream, $"""
@@ -39,19 +39,10 @@ internal static class PointCloudWriter
             end_header
 
             """);
-        Span<byte> record = stackalloc byte[24];
-        foreach (var p in points)
-        {
-            Common(record, p);
-            int rgb = Color(p.RangeM);
-            record[21] = (byte)(rgb >> 16);
-            record[22] = (byte)(rgb >> 8);
-            record[23] = (byte)rgb;
-            stream.Write(record);
-        }
+        return Records(stream, points, packedRgb: false);
     }
 
-    internal static void WritePcd(Stream stream, MeasurementFrame frame, string comment)
+    internal static int WritePcd(Stream stream, MeasurementFrame frame, string comment)
     {
         var points = Points(frame);
         Header(stream, $"""
@@ -68,13 +59,7 @@ internal static class PointCloudWriter
             DATA binary
 
             """);
-        Span<byte> record = stackalloc byte[25];
-        foreach (var p in points)
-        {
-            Common(record, p);
-            BinaryPrimitives.WriteInt32LittleEndian(record[21..], Color(p.RangeM)); // PCL packs 0x00RRGGBB into a float field
-            stream.Write(record);
-        }
+        return Records(stream, points, packedRgb: true);
     }
 
     // Points with a measured range; spots without a return carry none.
@@ -83,15 +68,24 @@ internal static class PointCloudWriter
 
     private static void Header(Stream stream, string text) => stream.Write(Encoding.ASCII.GetBytes(text.ReplaceLineEndings("\n")));
 
-    // x, y, z and intensity as little-endian floats, the echo index, then the range.
-    private static void Common(Span<byte> record, MeasurementPoint p)
+    // The color is three bytes in PLY; PCL packs 0x00RRGGBB into a four-byte float field.
+    private static int Records(Stream stream, List<MeasurementPoint> points, bool packedRgb)
     {
-        BinaryPrimitives.WriteSingleLittleEndian(record, (float)p.X);
-        BinaryPrimitives.WriteSingleLittleEndian(record[4..], (float)p.Y);
-        BinaryPrimitives.WriteSingleLittleEndian(record[8..], (float)p.Z);
-        BinaryPrimitives.WriteSingleLittleEndian(record[12..], p.Intensity ?? 0);
-        record[16] = (byte)p.EchoIndex;
-        BinaryPrimitives.WriteSingleLittleEndian(record[17..], (float)p.RangeM);
+        Span<byte> record = stackalloc byte[packedRgb ? 25 : 24];
+        foreach (var p in points)
+        {
+            BinaryPrimitives.WriteSingleLittleEndian(record, (float)p.X);
+            BinaryPrimitives.WriteSingleLittleEndian(record[4..], (float)p.Y);
+            BinaryPrimitives.WriteSingleLittleEndian(record[8..], (float)p.Z);
+            BinaryPrimitives.WriteSingleLittleEndian(record[12..], p.Intensity ?? 0);
+            record[16] = (byte)p.EchoIndex;
+            BinaryPrimitives.WriteSingleLittleEndian(record[17..], (float)p.RangeM);
+            int rgb = Color(p.RangeM);
+            if (packedRgb) BinaryPrimitives.WriteInt32LittleEndian(record[21..], rgb);
+            else { record[21] = (byte)(rgb >> 16); record[22] = (byte)(rgb >> 8); record[23] = (byte)rgb; }
+            stream.Write(record);
+        }
+        return points.Count;
     }
 
     private static int Color(double rangeM)
