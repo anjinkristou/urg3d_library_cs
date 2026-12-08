@@ -30,6 +30,8 @@ Hokuyo lists both variants with Ethernet TCP/IP and VSSP 2.1 on the [official pr
 - **Live use:** every sample and public client method was exercised against the sensor: identification, readiness wait, distance and distance/intensity streaming (about 700 lines/s at 1×1), CSV recording with up to three echoes per spot, interlace changes and frame assembly at 2×2 and 4×3, auxiliary streaming at 1,000 samples/s, stop/restart, cancellation, reconnection, raw commands and sensor restart.
 - **Sensor notifications:** while streaming, the sensor occasionally reports `_er` `021` (internal process overload timeout) and `022` (transmission timeout). The C++ reference library receives the same notifications; streaming continues.
 
+Recordings (`.urg3d`, format version 1) hold the packets exactly as the sensor sent them, so a recording is specific to the firmware it was made with, and replaying it checks an application against that firmware's data.
+
 Not yet tested: YVT-35LX-F0, other firmware revisions, comparison of auxiliary values with the reference library (values are physically plausible: about 1 g at rest), PPS timing, and long-running streams.
 
 ## Release policy

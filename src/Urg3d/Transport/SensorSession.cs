@@ -7,8 +7,7 @@ namespace Urg3d.Transport;
 // One receive loop per TCP session. The client serializes command issuance.
 internal sealed class SensorSession : IAsyncDisposable
 {
-    private readonly TcpConnection connection;
-    private readonly BufferedStream input; // header and body usually arrive in one socket read
+    private readonly ISensorLink link;
     private readonly CancellationTokenSource lifetime = new();
     private readonly object sync = new();
     private readonly Task reader;
@@ -17,12 +16,11 @@ internal sealed class SensorSession : IAsyncDisposable
     private Exception? failure;
     internal bool IsClosed => Failure is not null;
     internal Exception? Failure { get { lock (sync) return failure; } }
-    private sealed record Pending(string Type, string Prefix, TaskCompletionSource<VsspPacket> Completion);
+    private sealed record Pending(string Command, TaskCompletionSource<VsspPacket> Completion);
 
-    internal SensorSession(TcpConnection connection)
+    internal SensorSession(ISensorLink link)
     {
-        this.connection = connection;
-        input = new BufferedStream(connection.Stream, 65536);
+        this.link = link;
         reader = ReceiveAsync();
     }
 
@@ -33,26 +31,28 @@ internal sealed class SensorSession : IAsyncDisposable
             ThrowIfClosed();
             if (measurements is not null) throw new InvalidOperationException("Acquisition is already active.");
             measurements = Channel.CreateBounded<VsspPacket>(new BoundedChannelOptions(capacity)
-            { SingleWriter = true, SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
+            { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
+            link.Measuring(measurements.Writer);
             return measurements.Reader;
         }
     }
 
     internal void EndMeasurements()
     {
-        lock (sync) { measurements?.Writer.TryComplete(); measurements = null; }
+        // The link lets go of the queue before it completes, so a replayed packet it cannot add is known to be dropped, not lost.
+        lock (sync) { link.Measuring(null); measurements?.Writer.TryComplete(); measurements = null; }
     }
 
-    internal async Task<VsspPacket> CommandAsync(string command, string prefix, TimeSpan timeout, CancellationToken ct)
+    internal async Task<VsspPacket> CommandAsync(string command, TimeSpan timeout, CancellationToken ct)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(timeout);
-        var request = new Pending(command[..3], prefix,
+        var request = new Pending(command.TrimEnd('\n'),
             new TaskCompletionSource<VsspPacket>(TaskCreationOptions.RunContinuationsAsynchronously));
         lock (sync) { ThrowIfClosed(); pending = request; }
         try
         {
-            await connection.Stream.WriteAsync(Encoding.ASCII.GetBytes(command), deadline.Token).ConfigureAwait(false);
+            await link.SendAsync(Encoding.ASCII.GetBytes(command), deadline.Token).ConfigureAwait(false);
             return await request.Completion.Task.WaitAsync(deadline.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested && !lifetime.IsCancellationRequested)
@@ -61,6 +61,7 @@ internal sealed class SensorSession : IAsyncDisposable
             Fail(error);
             throw error;
         }
+        catch (Urg3dSensorException) when (!IsClosed) { throw; } // the sensor refused this command; the link is still in step
         catch (Exception ex) { Fail(ex); throw; }
         finally { lock (sync) { if (pending == request) pending = null; } }
     }
@@ -71,24 +72,23 @@ internal sealed class SensorSession : IAsyncDisposable
         {
             while (true)
             {
-                var packet = await VsspPacketReader.ReadAsync(input, lifetime.Token).ConfigureAwait(false);
+                var packet = await link.ReceiveAsync(lifetime.Token).ConfigureAwait(false);
                 lock (sync)
                 {
-                    bool notification = packet.Type is "ERR" or "_er";
-                    if (notification && (packet.Status == "000" || packet.Status[0] != '0'))
-                        throw new Urg3dSensorException(packet.Type, packet.Status, Encoding.ASCII.GetString(packet.Payload));
-                    // Routine 0xx notifications (such as 021/022 timeouts) can also arrive when not acquiring, even
-                    // right after connecting; with no stream to deliver them to, they are dropped.
+                    bool notification = packet.IsNotification;
+                    if (packet.IsFatalNotification)
+                        throw new Urg3dSensorException(packet.Type, packet.Status, Encoding.ASCII.GetString(packet.Payload.Span));
+                    // Routine notifications can also arrive when not acquiring, even right after connecting; with no
+                    // stream to deliver them to, they are dropped.
                     if (notification && measurements is null) continue;
-                    if (packet.Type is "_ro" or "_ri" or "_ax" || notification)
+                    if (packet.IsMeasurement || notification)
                     {
-                        if (measurements is not null && !measurements.Writer.TryWrite(packet))
-                            throw new IOException("Measurement queue overflow. Consume data faster or increase the queue capacity; reconnect before retrying.");
+                        if (measurements is not null && !measurements.Writer.TryWrite(packet)) throw QueueOverflow();
                     }
-                    else if (pending is { } request && packet.Type == request.Type &&
-                        Encoding.ASCII.GetString(packet.Payload) is var text && text.StartsWith(request.Prefix, StringComparison.Ordinal))
+                    else if (pending is { } request && packet.Answers(request.Command))
                     {
-                        if (packet.Status != "000") request.Completion.TrySetException(new Urg3dSensorException(packet.Type, packet.Status, text));
+                        if (packet.Status != "000")
+                            request.Completion.TrySetException(new Urg3dSensorException(packet.Type, packet.Status, Encoding.ASCII.GetString(packet.Payload.Span)));
                         else request.Completion.TrySetResult(packet);
                     }
                 }
@@ -96,6 +96,9 @@ internal sealed class SensorSession : IAsyncDisposable
         }
         catch (Exception ex) { Fail(ex); }
     }
+
+    internal static IOException QueueOverflow() =>
+        new("Measurement queue overflow. Consume data faster or increase the queue capacity; reconnect before retrying.");
 
     private void ThrowIfClosed()
     {
@@ -112,7 +115,7 @@ internal sealed class SensorSession : IAsyncDisposable
             measurements?.Writer.TryComplete(ex);
         }
         lifetime.Cancel();
-        connection.Dispose();
+        link.Dispose();
     }
 
     public async ValueTask DisposeAsync()

@@ -27,6 +27,7 @@ try
     await sensor.WaitUntilReadyAsync(cancellationToken: cancellation.Token);
     await sensor.InitializeAsync(cancellation.Token);
     var original = await sensor.GetInterlaceAsync(cancellation.Token);
+    bool restored = false;
     Console.WriteLine($"Original settings: {original}");
     try
     {
@@ -41,11 +42,17 @@ try
     }
     finally
     {
-        await sensor.StopAsync();
-        await sensor.SetInterlaceAsync(original.Horizontal, original.Vertical);
-        Console.WriteLine($"Restored settings: {await sensor.GetInterlaceAsync()}");
+        // A failure here must not hide the error that ended the run, such as a rejected setting.
+        try
+        {
+            await sensor.StopAsync();
+            await sensor.SetInterlaceAsync(original.Horizontal, original.Vertical);
+            Console.WriteLine($"Restored settings: {await sensor.GetInterlaceAsync()}");
+            restored = true;
+        }
+        catch (Exception ex) { Console.Error.WriteLine($"Could not restore the original settings ({original}): {ex.Message}"); }
     }
-    return 0;
+    return restored ? 0 : 1;
 }
 catch (OperationCanceledException) { Console.Error.WriteLine("Cancelled."); return 130; }
 catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }

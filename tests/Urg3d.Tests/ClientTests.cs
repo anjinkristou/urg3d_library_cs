@@ -71,6 +71,43 @@ public sealed class ClientTests
         await sensor.Server;
     }
 
+    [Fact]
+    public async Task RejectedCommandLeavesTheConnectionOpen()
+    {
+        using var sensor = new FakeSensor(async (stream, ct) =>
+        {
+            await stream.ReadExactlyAsync(new byte[8], ct); // GET:xyz
+            await stream.WriteAsync(Packets.Create("GET", "GET:xyz\nUnknown parameter\n", status: "001"), ct);
+            await stream.ReadExactlyAsync(new byte[4], ct);
+            await stream.WriteAsync(Packets.Create(payload: Packets.Version), ct);
+        });
+        var deadline = sensor.Deadline;
+        await using var client = new Urg3dClient();
+        await sensor.ConnectAsync(client);
+        var error = await Assert.ThrowsAsync<Urg3dSensorException>(() => client.SendCommandAsync("GET:xyz", deadline.Token));
+        Assert.Equal("001", error.Status);
+        Assert.Equal("TEST-ONLY", (await client.GetSensorInfoAsync(deadline.Token)).SerialNumber);
+        await sensor.Server;
+    }
+
+    [Fact]
+    public async Task RefusedInterlaceKeepsTheClientUsable()
+    {
+        using var sensor = FixtureSensor.Start();
+        await using var client = new Urg3dClient();
+        await sensor.ConnectAsync(client);
+        await client.InitializeAsync(sensor.Deadline.Token);
+        await Assert.ThrowsAsync<Urg3dSensorException>(() => client.SetInterlaceAsync(4, 1, sensor.Deadline.Token));
+        Assert.Equal(new(1, 1), await client.GetInterlaceAsync(sensor.Deadline.Token));
+        await client.SetInterlaceAsync(2, 2, sensor.Deadline.Token); // calibration was reloaded, so no new InitializeAsync
+        await client.StartAsync(cancellationToken: sensor.Deadline.Token);
+        await foreach (var frame in client.ReadFramesAsync(sensor.Deadline.Token))
+        {
+            Assert.Equal(2, frame.Lines.Max(l => l.VerticalInterlace));
+            break;
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

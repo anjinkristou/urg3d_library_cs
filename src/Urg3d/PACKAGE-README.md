@@ -4,7 +4,7 @@ Managed C# connectivity targeting Hokuyo YVT-35LX-F0 and YVT-35LX-FK sensors usi
 
 ## Development preview
 
-This package implements sensor identification, VSSP 2.1 initialization, range/intensity streaming with XYZ conversion, frame assembly, interlace control and auxiliary data. It has been tested on a YVT-35LX-FK running firmware 443 and protocol 2.1; YVT-35LX-F0 has not yet been tested.
+This package implements sensor identification, VSSP 2.1 initialization, range/intensity streaming with XYZ conversion, frame assembly, interlace control, auxiliary data, and recording and replay of sensor sessions (select it with the address, for example `192.168.0.10?record=D:\runs` or `file:D:\runs\site-a.urg3d`). It has been tested on a YVT-35LX-FK running firmware 443 and protocol 2.1; YVT-35LX-F0 has not yet been tested.
 
 ## Usage
 

@@ -4,6 +4,7 @@ using System.Text;
 using System.Threading.Channels;
 using Urg3d.Models;
 using Urg3d.Protocol;
+using Urg3d.Recording;
 using Urg3d.Transport;
 
 namespace Urg3d;
@@ -30,29 +31,36 @@ public sealed class Urg3dClient : IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(operationTimeout));
     }
 
-    /// <summary>Opens TCP without changing sensor settings or acquisition state.</summary>
-    /// <param name="host">Configured sensor IP address or hostname.</param>
-    /// <param name="port">Configured TCP port, default 10940.</param>
+    /// <summary>Opens TCP without changing sensor settings or acquisition state, or opens a recording to replay.</summary>
+    /// <param name="host">Configured sensor IP address or hostname, optionally with <c>?record=</c> and a file or folder to
+    /// record the session; or <c>file:</c> and a recording to replay, optionally with <c>?pace=fast</c> and <c>&amp;loop=true</c>.</param>
+    /// <param name="port">Configured TCP port, default 10940; ignored for a recording.</param>
     /// <param name="cancellationToken">Cancels waiting or connecting.</param>
     public Task ConnectAsync(string host, int port = 10940, CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(host);
         if (port is < 1 or > 65535) throw new ArgumentOutOfRangeException(nameof(port));
+        var address = SensorAddress.Parse(host);
         return Locked(async () =>
         {
             if (session is { IsClosed: false }) throw new InvalidOperationException("Already connected.");
             if (session is not null) await CloseCore();
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deadline.CancelAfter(timeout);
-            var connection = new TcpConnection();
+            if (address.ReplayPath is { } recording)
+            {
+                // Indexing a long recording takes a while: keep it off the caller's (possibly UI) thread. The operation
+                // timeout does not apply, since a large file on a slow disk can legitimately take longer.
+                var index = await Task.Run(() => RecordingIndex.Load(recording, cancellationToken), cancellationToken).ConfigureAwait(false);
+                session = new SensorSession(new PlaybackLink(index, address.Pace, address.Loop));
+                return;
+            }
             try
             {
-                await connection.ConnectAsync(host, port, deadline.Token).ConfigureAwait(false);
-                session = new SensorSession(connection);
+                session = new SensorSession(await TcpLink.ConnectAsync(address.Host!, port, address.RecordPath, deadline.Token).ConfigureAwait(false));
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-            { connection.Dispose(); throw new TimeoutException("Sensor connection timed out."); }
-            catch { connection.Dispose(); throw; }
+            { throw new TimeoutException("Sensor connection timed out."); }
         }, cancellationToken);
     }
 
@@ -117,7 +125,8 @@ public sealed class Urg3dClient : IAsyncDisposable
     /// <param name="horizontal">Motor count, 1 through 20.</param>
     /// <param name="vertical">REM count, 1 through 10.</param>
     /// <param name="cancellationToken">Cancels the operation.</param>
-    /// <remarks>A partial failure can leave sensor settings changed; query settings before retrying.</remarks>
+    /// <remarks>If the sensor refuses a value, calibration is reloaded for the settings then in effect and the refusal is thrown.
+    /// A partial failure can leave sensor settings changed; query settings before retrying.</remarks>
     public Task SetInterlaceAsync(int horizontal, int vertical, CancellationToken cancellationToken = default)
     {
         if (horizontal is < 1 or > MaxHorizontalInterlace) throw new ArgumentOutOfRangeException(nameof(horizontal));
@@ -127,8 +136,16 @@ public sealed class Urg3dClient : IAsyncDisposable
             EnsureStopped();
             if (calibration is null) throw new InvalidOperationException("Initialize before changing interlace.");
             calibration = null;
-            await Command(FormattableString.Invariant($"SET:_itl=0,{horizontal:00}\n"), cancellationToken);
-            await Command(FormattableString.Invariant($"SET:_itv=0,{vertical:00}\n"), cancellationToken);
+            try
+            {
+                await Command(FormattableString.Invariant($"SET:_itl=0,{horizontal:00}\n"), cancellationToken);
+                await Command(FormattableString.Invariant($"SET:_itv=0,{vertical:00}\n"), cancellationToken);
+            }
+            catch (Urg3dSensorException) when (session is { IsClosed: false })
+            {
+                await LoadCalibration(cancellationToken); // for the settings now in effect
+                throw;
+            }
             await LoadCalibration(cancellationToken);
         }, cancellationToken);
     }
@@ -163,31 +180,38 @@ public sealed class Urg3dClient : IAsyncDisposable
             // A stream is only set while calibration is loaded.
             (owner, var input, var current) = await Locked(() => Task.FromResult((Active,
                 stream ?? throw new InvalidOperationException("Start acquisition first."), calibration!)), cancellationToken);
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            while (true)
+            var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            try
             {
-                deadline.CancelAfter(timeout); // re-arms the same timer for each wait
-                bool available;
-                try { available = await input.WaitToReadAsync(deadline.Token).ConfigureAwait(false); }
-                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                while (true)
                 {
-                    // Like a command timeout, this closes the session, so stopping does not wait on the silent link too.
-                    var error = new TimeoutException("No measurement packet arrived before the stream timeout.");
-                    owner.Fail(error);
-                    throw error;
-                }
-                if (!available) break;
-                while (input.TryRead(out var packet))
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    yield return packet.Type switch
+                    if (input.TryRead(out var packet))
                     {
-                        "_ax" => MeasurementDecoder.DecodeAuxiliary(packet),
-                        "ERR" or "_er" => new SensorNotification(packet.Status, packet.Type, Encoding.ASCII.GetString(packet.Payload)),
-                        _ => MeasurementDecoder.DecodeLine(packet, current)
-                    };
+                        cancellationToken.ThrowIfCancellationRequested();
+                        yield return packet.Type switch
+                        {
+                            "_ax" => MeasurementDecoder.DecodeAuxiliary(packet),
+                            "ERR" or "_er" => new SensorNotification(packet.Status, packet.Type, Encoding.ASCII.GetString(packet.Payload.Span)),
+                            _ => MeasurementDecoder.DecodeLine(packet, current)
+                        };
+                        continue;
+                    }
+                    // The timeout runs only while waiting: time the caller spends on each item does not count.
+                    if (!deadline.TryReset()) { deadline.Dispose(); deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken); }
+                    deadline.CancelAfter(timeout);
+                    bool available;
+                    try { available = await input.WaitToReadAsync(deadline.Token).ConfigureAwait(false); }
+                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                    {
+                        // Like a command timeout, this closes the session, so stopping does not wait on the silent link too.
+                        var error = new TimeoutException("No measurement packet arrived before the stream timeout.");
+                        owner.Fail(error);
+                        throw error;
+                    }
+                    if (!available) break;
                 }
             }
+            finally { deadline.Dispose(); }
         }
         finally
         {
@@ -293,9 +317,15 @@ public sealed class Urg3dClient : IAsyncDisposable
             throw new InvalidOperationException("Stop acquisition and dispose its enumerator before this operation.");
     }
     // Replies normally start with the command; VER replies with the vendor line and RST with an empty payload.
-    private Task<VsspPacket> Command(string command, CancellationToken ct)
-        => Active.CommandAsync(command, command switch { "VER\n" => "vend:", "RST\n" => "", _ => command.TrimEnd('\n') }, timeout, ct);
-    private async Task<SensorInfo> ReadInfo(CancellationToken ct) => SensorInfo.Parse((await Command("VER\n", ct)).Payload);
+    private Task<VsspPacket> Command(string command, CancellationToken ct) => Active.CommandAsync(command, timeout, ct);
+
+    // Calibration queries. Their replies depend on the sensor settings, so replay answers them only from the same settings.
+    internal const string HorizontalInterlaceQuery = "GET:_itl", VerticalInterlaceQuery = "GET:_itv", HorizontalTableQuery = "GET:tblh";
+    internal static string VerticalTableQuery(int row) => FormattableString.Invariant($"GET:tv{row:00}");
+    internal static bool IsCalibrationQuery(string command) =>
+        command is HorizontalInterlaceQuery or VerticalInterlaceQuery or HorizontalTableQuery ||
+        (command.Length == 8 && command.StartsWith("GET:tv", StringComparison.Ordinal) && char.IsAsciiDigit(command[6]) && char.IsAsciiDigit(command[7]));
+    private async Task<SensorInfo> ReadInfo(CancellationToken ct) => SensorInfo.Parse((await Command("VER\n", ct)).Payload.Span);
     private Task StartCore(string? range, bool includeAuxiliary, int queueCapacity, CancellationToken ct)
     {
         if (queueCapacity is < 1 or > 65536) throw new ArgumentOutOfRangeException(nameof(queueCapacity));
@@ -316,24 +346,24 @@ public sealed class Urg3dClient : IAsyncDisposable
     }
     private async Task<InterlaceSettings> GetInterlaceCore(CancellationToken ct)
     {
-        async Task<int> Read(string name, int max)
+        async Task<int> Read(string query, int max)
         {
-            string text = Encoding.ASCII.GetString((await Command($"GET:{name}\n", ct)).Payload);
+            string text = Encoding.ASCII.GetString((await Command(query + "\n", ct)).Payload.Span);
             var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries);
             if (lines.Length < 2 || !lines[1].StartsWith("0,", StringComparison.Ordinal) ||
                 !int.TryParse(lines[1][2..], NumberStyles.Integer, CultureInfo.InvariantCulture, out int count) || count < 1 || count > max)
                 throw new Urg3dProtocolException("Invalid interlace response.");
             return count;
         }
-        return new(await Read("_itl", MaxHorizontalInterlace), await Read("_itv", MaxVerticalInterlace));
+        return new(await Read(HorizontalInterlaceQuery, MaxHorizontalInterlace), await Read(VerticalInterlaceQuery, MaxVerticalInterlace));
     }
     private async Task LoadCalibration(CancellationToken ct)
     {
         var settings = await GetInterlaceCore(ct);
-        var horizontal = MeasurementDecoder.ParseTable((await Command("GET:tblh\n", ct)).Payload, false);
+        var horizontal = MeasurementDecoder.ParseTable((await Command(HorizontalTableQuery + "\n", ct)).Payload, false);
         var vertical = new double[settings.Vertical][];
         for (int i = 0; i < vertical.Length; i++)
-            vertical[i] = MeasurementDecoder.ParseTable((await Command(FormattableString.Invariant($"GET:tv{i:00}\n"), ct)).Payload, true);
+            vertical[i] = MeasurementDecoder.ParseTable((await Command(VerticalTableQuery(i) + "\n", ct)).Payload, true);
         calibration = new(horizontal, vertical, settings.Horizontal);
     }
     private async Task StopCore(CancellationToken ct)

@@ -24,6 +24,7 @@ This preview provides sensor identification, VSSP 2.1 initialization, range/inte
 | Range, intensity, multiple echoes and XYZ | Implemented |
 | Frame assembly and interlace settings | Implemented |
 | Auxiliary gyro, acceleration and temperature | Implemented; values not yet compared with the reference library |
+| Recording and replay of sensor sessions | Implemented: select it with the address, for example `192.168.0.10?record=D:\runs` or `file:D:\runs\site-a.urg3d` ([API guide](docs/API.md#recording-and-replay)) |
 | CSV recording | Sample (`samples/RecordCsv`) |
 | Live 3D point-cloud view | Sample (`samples/PointCloudViewer`, WPF) |
 

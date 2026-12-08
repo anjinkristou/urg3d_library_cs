@@ -1,6 +1,6 @@
 # Architecture
 
-`Urg3dClient` owns connection lifetime, calibration and acquisition state, and serializes commands. `Transport` owns TCP and the per-session receive loop (`SensorSession`). `Protocol` reads and validates wire packets without depending on sockets. `Models` contains public immutable results.
+`Urg3dClient` owns connection lifetime, calibration and acquisition state, and serializes commands. `Transport` owns the per-session receive loop (`SensorSession`), which talks to a link: `TcpLink` for the sensor over TCP, optionally recording, or `PlaybackLink` for a recording. `Recording` holds the address options, the recording file format, its index and the playback link; replay plugs in under the session: replies go through the receive loop, and replayed measurements go into the same bounded queue under the same error and overflow rules, so decoding and frames take the same path as live. `Protocol` reads and validates wire packets without depending on sockets. `Models` contains public immutable results.
 
 The reader requires a VSSP marker at each packet boundary and closes the session on malformed packets instead of attempting speculative resynchronization. Packet lengths are bounded to 16384 bytes, matching the reference library. Header fields are decoded explicitly at offsets 12 (header length), 14 (packet length), 16 and 20 (timestamps). Extended header bytes are skipped.
 
@@ -8,7 +8,7 @@ The reader requires a VSSP marker at each packet boundary and closes the session
 
 ## Receive loop
 
-Each TCP session has exactly one background reader. Commands are serialized by the client; a response is matched by packet type (the first three command characters) and its command echo, as in upstream `highBlockingCommand`. A non-`000` response status raises `Urg3dSensorException`. Unrelated packets are ignored.
+Each session has exactly one background reader. Commands are serialized by the client; a response is matched by packet type (the first three command characters) and its command echo, as in upstream `highBlockingCommand`. A non-`000` response status raises `Urg3dSensorException` and leaves the session open. Unrelated packets are ignored.
 
 `_ro`, `_ri` and `_ax` packets go to a bounded queue only while acquisition is active. Overflow fails the session with an `IOException` instead of silently dropping data. Stopping completes the queue before sending the stop commands, so packets that arrive while the sensor stops are discarded rather than overflowing it. During acquisition, `ERR`/`_er` packets with a `0xx` status are delivered as `SensorNotification`; any other `ERR`/`_er` packet, a timeout, cancellation of an active command or a malformed packet closes the session.
 

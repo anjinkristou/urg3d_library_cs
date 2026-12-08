@@ -12,9 +12,9 @@ internal sealed record Calibration(double[] HorizontalRatios, double[][] Vertica
 internal static class MeasurementDecoder
 {
     internal const int SpotsPerLine = 74;
-    internal static double[] ParseTable(byte[] payload, bool vertical)
+    internal static double[] ParseTable(ReadOnlyMemory<byte> payload, bool vertical)
     {
-        string text = Encoding.ASCII.GetString(payload).TrimEnd('\0', '\r', '\n');
+        string text = Encoding.ASCII.GetString(payload.Span).TrimEnd('\0', '\r', '\n');
         int start = text.IndexOf('\n');
         if (start < 0) throw new Urg3dProtocolException("Angle table has no command echo.");
         string[] entries = text[(start + 1)..].Split(new[] { ',', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries);
@@ -31,7 +31,7 @@ internal static class MeasurementDecoder
 
     internal static MeasurementLine DecodeLine(VsspPacket packet, Calibration calibration)
     {
-        ReadOnlySpan<byte> b = packet.Payload;
+        ReadOnlySpan<byte> b = packet.Payload.Span;
         Require(b.Length >= 20, "Truncated range header.");
         int header = U16(b, 0);
         Require(header is 20 or 24, "Unsupported VSSP 2.1 range header length.");
@@ -84,7 +84,7 @@ internal static class MeasurementDecoder
 
     internal static AuxiliaryBatch DecodeAuxiliary(VsspPacket packet)
     {
-        ReadOnlySpan<byte> b = packet.Payload;
+        ReadOnlySpan<byte> b = packet.Payload.Span;
         Require(b.Length >= 12, "Truncated auxiliary header.");
         int header = U16(b, 0);
         uint timestamp = U32(b, 2), mask = U32(b, 6);

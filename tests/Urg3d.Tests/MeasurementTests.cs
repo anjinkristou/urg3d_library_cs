@@ -85,4 +85,6 @@ public sealed class MeasurementTests
     }
 
     internal static void Put16(byte[] b, int offset, ushort value) => BinaryPrimitives.WriteUInt16LittleEndian(b.AsSpan(offset), value);
+    internal static void Put16(ReadOnlyMemory<byte> b, int offset, ushort value) =>
+        BinaryPrimitives.WriteUInt16LittleEndian(System.Runtime.InteropServices.MemoryMarshal.AsMemory(b).Span[offset..], value);
 }
