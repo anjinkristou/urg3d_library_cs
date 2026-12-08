@@ -7,3 +7,4 @@
 *.props text eol=lf
 *.slnx text eol=lf
 *.bin binary
+*.urg3d binary

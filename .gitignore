@@ -9,3 +9,6 @@ Backup/
 UpgradeLog*.htm
 scan-*.csv
 *.urg3d
+!samples/recordings/demo.urg3d
+_site/
+/api/

@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://anjinkristou.github.io/urg3d_library_cs/
+    about: Guides for setting up the sensor and the library, and the API reference.
+  - name: Try it without a sensor
+    url: https://github.com/anjinkristou/urg3d_library_cs/blob/main/docs/TRY-WITHOUT-A-SENSOR.md
+    about: Run the samples on the included demo recording.
+  - name: YVT-35LX product information and manuals
+    url: https://www.hokuyo-aut.jp/search/single.php?serial=224
+    about: Specifications, drawings and downloads from Hokuyo. For hardware and installation questions, contact the supplier of your sensor.

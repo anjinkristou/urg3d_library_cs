@@ -7,6 +7,9 @@ Until 1.0, the API may change between minor versions.
 - Recording and replay of sensor sessions, selected by the address passed to `ConnectAsync`: `192.168.0.10?record=D:\runs` records a live session, and `file:D:\runs\site-a.urg3d`, optionally with `?pace=fast` and `&loop=true`, replays it through the same client methods. See the [API guide](docs/API.md#recording-and-replay).
 - A command the sensor refuses (a reply with a status other than `000`) no longer closes the connection. After a refused `SetInterlaceAsync`, calibration is reloaded for the settings then in effect, so the application can restore its settings or try other values without reconnecting.
 - Fixed: the stream timeout also counted the time the application spent on each item, so a consumer that kept the queue busy for longer than the operation timeout got a false `TimeoutException` ("No measurement packet arrived"). It now runs only while waiting for a packet.
+- A demo recording, `samples/recordings/demo.urg3d`, to run the samples and try the library without a sensor ([guide](docs/TRY-WITHOUT-A-SENSOR.md)).
+- The InterlaceFrames sample reads range and intensity instead of range only.
+- Documentation: [point density and interlace](docs/INTERLACE.md) with measurements and screenshots from 1×1 to 20×10, sensor wiring and network setup in [getting started](docs/GETTING-STARTED.md), issue forms, and a [documentation site](https://anjinkristou.github.io/urg3d_library_cs/) with an API reference.
 
 ## 0.1.0 (2026-12-07)
 

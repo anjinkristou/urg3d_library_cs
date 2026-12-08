@@ -5,11 +5,11 @@
 | Sample | Purpose | Hardware required |
 | --- | --- | --- |
 | [SensorInfo](SensorInfo/README.md) | Query vendor, product, serial, firmware and protocol | Yes, except `--help` |
-| [StreamPoints](StreamPoints/Program.cs) | Stream range/intensity lines and auxiliary data, printing a summary | Yes, except `--help` |
-| [RecordCsv](RecordCsv/Program.cs) | Record every echo (XYZ, polar, intensity, timestamps) to a new CSV file | Yes, except `--help` |
-| [Auxiliary](Auxiliary/Program.cs) | Stream gyro, acceleration and temperature | Yes, except `--help` |
-| [PointCloudViewer](PointCloudViewer/MainWindow.xaml.cs) | WPF window: live 3D point cloud in perspective or orthographic view, colored by range, height or intensity, live IMU charts, axes, adaptive grid and point coordinates under the cursor, sensor information and interlace selection; restores the original interlace on disconnect | Yes; changes sensor settings while connected |
-| [InterlaceFrames](InterlaceFrames/Program.cs) | Temporarily change interlace and read assembled frames; restores the original settings | Yes, except `--help`; changes sensor settings |
+| [StreamPoints](https://github.com/anjinkristou/urg3d_library_cs/blob/main/samples/StreamPoints/Program.cs) | Stream range/intensity lines and auxiliary data, printing a summary | Yes, except `--help` |
+| [RecordCsv](https://github.com/anjinkristou/urg3d_library_cs/blob/main/samples/RecordCsv/Program.cs) | Record every echo (XYZ, polar, intensity, timestamps) to a new CSV file | Yes, except `--help` |
+| [Auxiliary](https://github.com/anjinkristou/urg3d_library_cs/blob/main/samples/Auxiliary/Program.cs) | Stream gyro, acceleration and temperature | Yes, except `--help` |
+| [PointCloudViewer](https://github.com/anjinkristou/urg3d_library_cs/blob/main/samples/PointCloudViewer/MainWindow.xaml.cs) | WPF window: live 3D point cloud in perspective or orthographic view, colored by range, height or intensity, live IMU charts, axes, adaptive grid and point coordinates under the cursor, sensor information and interlace selection; restores the original interlace on disconnect | Yes; changes sensor settings while connected |
+| [InterlaceFrames](https://github.com/anjinkristou/urg3d_library_cs/blob/main/samples/InterlaceFrames/Program.cs) | Temporarily change interlace and read assembled frames of range and intensity; restores the original settings ([what interlace does](../docs/INTERLACE.md)) | Yes, except `--help`; changes sensor settings |
 
 Run samples from the repository root using the .NET 10 SDK, or from Visual Studio (see below). Most samples are console applications; PointCloudViewer is a Windows (WPF) application, so the solution builds on Windows only. Run any sample with `--help` for its arguments. Measurement samples wait for sensor warm-up, initialize calibration, and stop acquisition on exit or Ctrl+C. Exit codes: 0 success, 1 failure or no data, 2 invalid arguments, 130 cancelled.
 
@@ -23,13 +23,13 @@ Each sample has launch profiles in `Properties/launchSettings.json`. The default
 | --- | --- |
 | SensorInfo | `192.168.0.10` |
 | StreamPoints | `192.168.0.10 5` (stream for 5 seconds) |
-| RecordCsv | `192.168.0.10 . 5` (writes `scan-<date>-<time>.csv` to the working directory: the output folder in Visual Studio, the project folder with `dotnet run`) |
+| RecordCsv | `192.168.0.10 . 5` (writes `scan-<date>-<time>.csv` to the working directory: the output folder in Visual Studio, the current directory with `dotnet run`) |
 | Auxiliary | `192.168.0.10 5` |
 | InterlaceFrames | `192.168.0.10 2 2 3` (temporarily sets 2×2 interlace, reads 3 frames, restores the original settings) |
 
 A sample started without valid arguments prints its usage and exits with code 2.
 
-Every sample accepts the [recording and replay addresses](../docs/API.md#recording-and-replay) in place of the sensor address. For example, `dotnet run --project samples/StreamPoints -- "192.168.0.10?record=." 10` streams for 10 seconds and records the session to the working directory; then type `file:` followed by that file's path, with `?loop=true` if you like, in the PointCloudViewer address box to view it without the sensor. A replayed sample does not change any sensor, so the viewer's interlace selection works only with settings the recording contains.
+Every sample accepts the [recording and replay addresses](../docs/API.md#recording-and-replay) in place of the sensor address. No sensor yet? Run them on the included demo recording, for example `dotnet run --project samples/StreamPoints -- "file:samples/recordings/demo.urg3d?loop=true" 5`; see [Try it without a sensor](../docs/TRY-WITHOUT-A-SENSOR.md). For example, `dotnet run --project samples/StreamPoints -- "192.168.0.10?record=." 10` streams for 10 seconds and records the session to the working directory; then type `file:` followed by that file's path, with `?loop=true` if you like, in the PointCloudViewer address box to view it without the sensor. A replayed sample does not change any sensor, so the viewer's interlace selection works only with settings the recording contains.
 
 PointCloudViewer takes no arguments: enter the sensor address in the window and click **Connect**. It reads on a background task and keeps the latest points for each line, so high interlace settings fill in progressively. It redraws up to 30 times per second, and on every display frame while you rotate, pan or zoom. With very dense clouds (more than about 150,000 points, for example 20×10 interlace) it draws an evenly spread subset while you navigate and the full cloud when you stop. The status bar shows the point count, received lines per second and redraws per second. **Perspective** (on by default) draws nearer things larger, as the eye sees them; turn it off for an orthographic view, where every distance has the same scale, which is easier for comparing sizes. **Color by** selects the coloring, and the color bar below the view shows the current scale:
 

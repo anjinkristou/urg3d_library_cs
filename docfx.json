@@ -1,0 +1,30 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
+  "metadata": [
+    {
+      "src": [ { "src": "src/Urg3d", "files": [ "Urg3d.csproj" ] } ],
+      "dest": "api",
+      "namespaceLayout": "flattened"
+    }
+  ],
+  "build": {
+    "content": [
+      {
+        "files": [
+          "toc.yml", "api/**.yml", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SUPPORT.md", "THIRD-PARTY-NOTICES.md",
+          "docs/*.md", "samples/README.md", "samples/SensorInfo/README.md"
+        ]
+      }
+    ],
+    "resource": [ { "files": [ "docs/images/**" ] } ],
+    "output": "_site",
+    "template": [ "default", "modern" ],
+    "globalMetadata": {
+      "_appName": "URG3D for .NET",
+      "_appTitle": "URG3D for .NET",
+      "_appFooter": "URG3D for .NET · BSD-2-Clause · <a href=\"https://github.com/anjinkristou/urg3d_library_cs\">Source on GitHub</a>",
+      "_enableSearch": true,
+      "_disableContribution": true
+    }
+  }
+}

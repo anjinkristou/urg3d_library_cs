@@ -1,0 +1,36 @@
+- name: Home
+  href: README.md
+- name: Get started
+  items:
+    - name: Getting started
+      href: docs/GETTING-STARTED.md
+    - name: Try it without a sensor
+      href: docs/TRY-WITHOUT-A-SENSOR.md
+    - name: Point density and interlace
+      href: docs/INTERLACE.md
+    - name: Examples
+      href: samples/README.md
+    - name: SensorInfo sample
+      href: samples/SensorInfo/README.md
+- name: Guides
+  items:
+    - name: API guide
+      href: docs/API.md
+    - name: Troubleshooting
+      href: docs/TROUBLESHOOTING.md
+    - name: Compatibility
+      href: docs/COMPATIBILITY.md
+    - name: Architecture
+      href: docs/ARCHITECTURE.md
+- name: API reference
+  href: api/
+- name: Project
+  items:
+    - name: Changelog
+      href: CHANGELOG.md
+    - name: Support
+      href: SUPPORT.md
+    - name: Contributing
+      href: CONTRIBUTING.md
+    - name: Upstream attribution
+      href: THIRD-PARTY-NOTICES.md

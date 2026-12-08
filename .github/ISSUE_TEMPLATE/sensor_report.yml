@@ -1,0 +1,52 @@
+name: Tested on my sensor
+description: Share a sensor, firmware or setup you have tried the library with, working or not.
+title: "Tested: <model>, firmware <version>"
+labels: ["documentation"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports like this extend the [compatibility list](https://github.com/anjinkristou/urg3d_library_cs/blob/main/docs/COMPATIBILITY.md). Only the YVT-35LX-FK with firmware 443 has been tested so far, so reports on the **YVT-35LX-F0** and other firmware are especially welcome.
+
+        Leave out serial numbers and network details.
+  - type: dropdown
+    id: model
+    attributes:
+      label: Sensor model
+      options:
+        - YVT-35LX-F0
+        - YVT-35LX-FK
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: firmware
+    attributes:
+      label: Firmware and protocol
+      description: As printed by the SensorInfo sample.
+      placeholder: "Firmware 443, protocol 2.1"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Library version or commit
+    validations:
+      required: true
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What worked
+      options:
+        - label: SensorInfo (identification)
+        - label: StreamPoints (range and intensity)
+        - label: Auxiliary (IMU)
+        - label: InterlaceFrames or the viewer's interlace selection
+        - label: RecordCsv
+        - label: PointCloudViewer
+        - label: Recording and replay
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Interlace settings tried, problems seen, operating system, anything else worth knowing.

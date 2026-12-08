@@ -491,4 +491,31 @@ public sealed class ReplayTests : IDisposable
         Assert.Equal(recorded.Count, again.Count);
         for (int k = 0; k < again.Count; k++) AssertSameLine(recorded[k], again[k]);
     }
+
+    [Fact]
+    public async Task DemoRecordingPlaysEachRecordedInterlaceAtRecordedPace()
+    {
+        // The demo in samples/recordings is what new users try first: every sample's command sequence must replay from it.
+        await using var client = new Urg3dClient();
+        await client.ConnectAsync($"file:{FixtureSensor.Fixture("demo.urg3d")}?loop=true", cancellationToken: deadline.Token);
+        Assert.Equal("TEST-ONLY", (await client.GetSensorInfoAsync(deadline.Token)).SerialNumber);
+        await client.WaitUntilReadyAsync(cancellationToken: deadline.Token);
+        await client.InitializeAsync(deadline.Token);
+        foreach (var (h, v, lines) in new[] { (1, 1, 36), (2, 2, 146), (1, 1, 36) })
+        {
+            await client.SetInterlaceAsync(h, v, deadline.Token);
+            foreach (bool auxiliary in new[] { true, false })
+            {
+                await client.StartAsync(includeAuxiliary: auxiliary, cancellationToken: deadline.Token);
+                var complete = new List<MeasurementFrame>();
+                await foreach (var frame in client.ReadFramesAsync(deadline.Token))
+                {
+                    if (frame.IsComplete) complete.Add(frame);
+                    if (complete.Count == 2) break; // the second comes from the next loop pass
+                }
+                Assert.All(complete, f => Assert.Equal(lines, f.Lines.Count));
+                await client.StopAsync(deadline.Token);
+            }
+        }
+    }
 }

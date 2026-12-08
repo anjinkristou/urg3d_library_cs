@@ -1,0 +1,28 @@
+name: Feature request
+description: Describe something your application needs from the library.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: The application and the workflow, for example "detect pallets on a forklift at 2 m/s".
+    validations:
+      required: true
+  - type: textarea
+    id: request
+    attributes:
+      label: What would help?
+      description: The data, API or sample you need.
+    validations:
+      required: true
+  - type: input
+    id: sensor
+    attributes:
+      label: Sensor model, firmware and interlace
+      placeholder: "YVT-35LX-FK, firmware 443, 2 x 2"
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do today?
+      description: Workarounds, other libraries, or how you would verify the feature.

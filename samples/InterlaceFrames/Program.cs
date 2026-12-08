@@ -1,5 +1,4 @@
 using Urg3d;
-using Urg3d.Models;
 
 const string Usage = "Usage: InterlaceFrames <host> <horizontal 1..20> <vertical 1..10> [frames=3] [port=10940]";
 if (args.Length == 1 && args[0] is "--help" or "-h")
@@ -32,7 +31,7 @@ try
     try
     {
         await sensor.SetInterlaceAsync(h, v, cancellation.Token);
-        await sensor.StartAsync(MeasurementMode.Distance, cancellationToken: cancellation.Token);
+        await sensor.StartAsync(cancellationToken: cancellation.Token);
         int count = 0;
         await foreach (var frame in sensor.ReadFramesAsync(cancellation.Token))
         {

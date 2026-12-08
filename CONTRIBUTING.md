@@ -21,6 +21,17 @@ Note the protocol source for new commands. For recorded fixtures, include firmwa
 
 Follow `.editorconfig`. Keep changes focused, preserve upstream notices, and add an entry under Unreleased in [CHANGELOG.md](CHANGELOG.md). Explain user-visible behavior and verification in the pull request.
 
+## Documentation
+
+The guides in `docs/`, the README files and the API reference generated from the XML comments are published as the [documentation site](https://anjinkristou.github.io/urg3d_library_cs/) by `.github/workflows/docs.yml` on every push to `main`. To preview it, run from the repository root:
+
+```powershell
+dotnet tool restore
+dotnet docfx docfx.json --serve
+```
+
+Then open `http://localhost:8080/README.html`. The workflow builds with `--warningsAsErrors`, so fix any broken link it reports. Link to source files with absolute GitHub URLs: the site includes only the Markdown pages.
+
 ## Release
 
 1. Set `<Version>` in `src/Urg3d/Urg3d.csproj` and move the Unreleased entries in [CHANGELOG.md](CHANGELOG.md) under that version and date.

@@ -7,5 +7,6 @@
     <ProjectReference Include="../../src/Urg3d/Urg3d.csproj" />
     <Using Include="Xunit" />
     <None Include="../Fixtures/*.json;../Fixtures/*.bin;../Fixtures/*.csv" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../samples/recordings/demo.urg3d" Link="Fixtures/demo.urg3d" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

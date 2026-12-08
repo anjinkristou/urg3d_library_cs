@@ -1,6 +1,6 @@
 # API guide
 
-[Documentation home](../README.md) · [Source](../src/Urg3d/Urg3dClient.cs)
+[Documentation home](../README.md) · [API reference](https://anjinkristou.github.io/urg3d_library_cs/api/Urg3d.html) · [Source](https://github.com/anjinkristou/urg3d_library_cs/blob/main/src/Urg3d/Urg3dClient.cs)
 
 ## Connection lifecycle
 

@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use this library in your work, please cite it as below."
+title: "URG3D for .NET: a C# library for Hokuyo YVT-35LX 3D scanning range finders"
+type: software
+authors:
+  - family-names: Kristou
+    given-names: Mehrez
+repository-code: "https://github.com/anjinkristou/urg3d_library_cs"
+url: "https://anjinkristou.github.io/urg3d_library_cs/"
+license: BSD-2-Clause
+version: 0.1.0
+date-released: 2026-12-07
+keywords:
+  - lidar
+  - 3d-lidar
+  - point-cloud
+  - hokuyo
+  - yvt-35lx
+  - dotnet
