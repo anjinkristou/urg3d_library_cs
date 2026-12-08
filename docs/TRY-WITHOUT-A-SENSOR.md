@@ -5,7 +5,7 @@
 The repository includes a short recording of a YVT-35LX-FK, `samples/recordings/demo.urg3d`. The library can replay it in place of a sensor, so you can build, run the samples and write your first application before your sensor is installed. Your code does not change: only the address does.
 
 > [!NOTE]
-> Replay is in the source code and will be in the next NuGet release; version 0.1.0 does not include it. Until then, build from a clone of this repository, as below, or [reference the library project](GETTING-STARTED.md#5-add-the-library-to-your-application).
+> Recording and replay need the Urg3d package 0.2.0 or later. The demo recording and the samples are in this repository, so clone it as below.
 
 ## What the demo contains
 

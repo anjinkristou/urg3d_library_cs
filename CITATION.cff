@@ -8,8 +8,8 @@ authors:
 repository-code: "https://github.com/anjinkristou/urg3d_library_cs"
 url: "https://anjinkristou.github.io/urg3d_library_cs/"
 license: BSD-2-Clause
-version: 0.1.0
-date-released: 2026-12-07
+version: 0.2.0
+date-released: 2026-12-08
 keywords:
   - lidar
   - 3d-lidar

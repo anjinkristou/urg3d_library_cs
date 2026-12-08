@@ -2,7 +2,7 @@
 
 Until 1.0, the API may change between minor versions.
 
-## Unreleased
+## 0.2.0 (2026-12-08)
 
 - Recording and replay of sensor sessions, selected by the address passed to `ConnectAsync`: `192.168.0.10?record=D:\runs` records a live session, and `file:D:\runs\site-a.urg3d`, optionally with `?pace=fast` and `&loop=true`, replays it through the same client methods. See the [API guide](docs/API.md#recording-and-replay).
 - A command the sensor refuses (a reply with a status other than `000`) no longer closes the connection. After a refused `SetInterlaceAsync`, calibration is reloaded for the settings then in effect, so the application can restore its settings or try other values without reconnecting.

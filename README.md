@@ -112,9 +112,6 @@ await foreach (var frame in sensor.ReadFramesAsync())
 
 For exception handling, timeouts and UI integration, see the [API guide](docs/API.md).
 
-> [!IMPORTANT]
-> Recording and replay are in the source code and will be in the next NuGet release; package 0.1.0 does not include them. Reference the project from source to use them now.
-
 ## Project status
 
 This preview provides sensor identification, VSSP 2.1 initialization, range/intensity streaming with XYZ conversion, frame assembly, interlace control, auxiliary data, and recording and replay. It has been tested on a YVT-35LX-FK running firmware 443 and protocol 2.1; YVT-35LX-F0 has not yet been tested. See [compatibility](docs/COMPATIBILITY.md) for what was tested.

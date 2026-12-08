@@ -25,7 +25,7 @@
 | Frames reported `IsComplete = false` | Lines lost or acquisition started mid-frame | The first and last frames of a session are usually partial. |
 | Objects look doubled or smeared at high interlace | Something moved during the frame, which takes up to 10 s at 20×10 | Use a lower setting for moving scenes ([interlace](INTERLACE.md#choosing-a-setting)). |
 | `The recording has no reply to '…' with the current sensor settings` | Replay of a setting or mode the recording does not contain, such as another interlace or distance-only mode | Record each setting you need, or keep to the recorded ones; reconnect to continue. |
-| A `file:` or `?record=` address fails with a host name or socket error | Package 0.1.0 predates recording and replay | Build from source until the next release ([try without a sensor](TRY-WITHOUT-A-SENSOR.md)). |
+| A `file:` or `?record=` address fails with a host name or socket error | Package 0.1.0 predates recording and replay | Update the package to 0.2.0 or later. |
 
 ## Collect useful diagnostics
 

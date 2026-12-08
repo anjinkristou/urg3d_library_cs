@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Description>Managed VSSP 2.1 client for Hokuyo YVT-35LX-F0 and YVT-35LX-FK sensors: identification, range/intensity streaming, XYZ conversion, frames, interlace and auxiliary data.</Description>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <PackageReadmeFile>README.md</PackageReadmeFile>
